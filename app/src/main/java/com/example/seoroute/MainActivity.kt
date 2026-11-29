@@ -603,6 +603,13 @@ fun SeoRouteApp(
             OrganizerProfileStaffScreen(
                 selectedNavTab = destination.activeTab,
                 onNavTabSelected = handleOrganizerNavTabSelected,
+                onOpenScanner = { eventId ->
+                    val index = OrganizerRepository.getAvailableAssignedEvents().indexOfFirst { it.id == eventId }
+                    if (index >= 0) {
+                        OrganizerRepository.selectedTicketingEventIndex.value = index
+                        currentDestination = SeoRouteDestination.CheckInScanner
+                    }
+                },
                 onSignOutClick = {
                     currentDestination = SeoRouteDestination.SignIn
                 },

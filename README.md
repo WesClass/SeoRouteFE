@@ -8,12 +8,12 @@ SeoRoute is an Android app for discovering events in Seoul, reserving tickets, a
 | --- | --- | --- |
 | **Attendee** | Event discovery and details, saved interests, free reservations, simulated paid bookings, My Tickets, and an in-app notification inbox. Booking confirmation shows success after the backend responds. The digital ticket screen renders a rotating QR from backend ticket data. | End-to-end QR check-in needs device verification. Event maps are illustrative, and some screens retain sample data when backend data is unavailable. |
 | **Organizer** | Event listing, creation and editing, native date and time pickers, and an API-backed cancellation action. The People screen requests event attendees and check-in stats. The Profile screen loads gate staff, grants ticketing access to an existing account by email, and removes access after backend confirmation. | The Overview reservation total is hardcoded. Some event and attendee views still have demo fallbacks or limited pagination. Full organizer profile editing is unfinished. Gate staff access is removed manually. |
-| **Ticketing** | Event selection and check-in screens, with API integration for ticket manifests, stats, and online check-in. | The scanner currently simulates a scan. Camera QR decoding and offline scan sync are pending. |
+| **Ticketing** | Event selection, ticket manifests, stats, and online check-in. The scanner uses CameraX and bundled ML Kit to read attendee QR codes and submit them for backend validation. | End-to-end testing on a device and offline scan sync are pending. |
 | **Admin** | Overview requests platform stats. The Console loads events across organizers and opens the selected event for editing. The Agencies screen can create an agency through the API. | Verify the stats field mapping against the deployed response. The Agencies list still mixes seeded and API data, and edit/remove are session-local. Admin event creation and persistent agency edits/removals require backend support. |
 
 ## To-dos
 - [ ] Implement Firebase Authentication. Connect email/password sign-up and sign-in, plus Google sign-in. Exchange the Firebase ID token through /auth/sync, then route using the role returned by the backend. Keep dev/demo login separate from the normal sign-in flow.
-- [ ] Implement real camera-based check-in. Replace the simulated scanner with camera QR decoding. Submit the scanned token to the existing check-in endpoint and show success only when the backend accepts it. The attendee-side rotating QR is implemented in code and still needs device verification.
+- [x] Integrate CameraX and ML Kit for QR scanning and online check-in. The app shows success only when the backend accepts the scan.
 - [ ] Test the full flow on devices. Sign in → book a free or simulated paid ticket → open My Tickets → scan the QR → verify check-in. Also test expired and already-used tickets, failed bookings, and a staff account after access is granted or removed.
 - [ ] Organizer Overview: Replace the hardcoded 142 with an API-backed reservation total. Decide whether the metric counts current bookings, checked-in attendees, or all-time reservations.
 - [ ] Organizer events and People: Handle pagination and clear stale data when the API returns an empty list. Remove fake check-in totals. Make event cancellation reflect the backend response before updating the list.
@@ -27,7 +27,7 @@ SeoRoute is an Android app for discovering events in Seoul, reserving tickets, a
 
 - **Android UI** — Kotlin, Jetpack Compose, and Material 3. Minimum SDK 34, compile and target SDK 37.
 - **Networking and sessions** — Retrofit, OkHttp, Kotlin coroutines, JSON mapping, and AndroidX DataStore for the backend session.
-- **Ticket QR** — ZXing Core for encoding and HMAC-SHA256 for the rotating ticket token.
+- **Ticket QR** - ZXing Core for encoding, HMAC-SHA256 for rotating ticket tokens, and CameraX with bundled ML Kit Barcode Scanning for decoding.
 - **Firebase** — Authentication and Cloud Messaging dependencies are configured. Interactive login and sign-up still use the dev/demo flow, and push notifications are pending.
 - **Build** — Gradle Kotlin DSL, the Gradle wrapper, and a version catalog.
 

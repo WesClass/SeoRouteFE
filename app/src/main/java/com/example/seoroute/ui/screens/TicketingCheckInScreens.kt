@@ -1,7 +1,6 @@
 package com.example.seoroute.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -36,12 +34,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -49,6 +43,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.seoroute.R
+import com.example.seoroute.ui.components.TicketQrCamera
 import com.example.seoroute.model.AttendeeCheckInItem
 import com.example.seoroute.model.DummyAuthRepository
 import com.example.seoroute.model.OrganizerEventItem
@@ -506,25 +501,8 @@ private fun AttendeeListRow(
     }
 }
 
-// 6x16 QR pattern blocks from Figma node 109:1282..109:1353
-private val SCANNER_QR_ROWS = listOf(
-    listOf(0, 1, 6, 7, 12, 13),
-    listOf(0, 3, 6, 9, 12, 15),
-    listOf(1, 4, 7, 10, 13, 16),
-    listOf(3, 4, 9, 10, 15, 16),
-    listOf(0, 1, 6, 7, 12, 13),
-    listOf(0, 3, 6, 9, 12, 15),
-    listOf(1, 4, 7, 10, 13, 16),
-    listOf(3, 4, 9, 10, 15, 16),
-    listOf(0, 1, 6, 7, 12, 13),
-    listOf(0, 3, 6, 9, 12, 15),
-    listOf(1, 4, 7, 10, 13, 16),
-    listOf(3, 4, 9, 10, 15, 16)
-)
-
 /**
- * 17_Check_in_scanner 1 screen implementation (Figma node 109:1242).
- * Connects to live backend `POST /api/v1/ticketing/events/{id}/check-in` or transitions to 18_Check_in_result 1.
+ * Reads a guest's QR and submits it for online check-in.
  */
 @Composable
 fun CheckInScannerScreen(
@@ -534,40 +512,12 @@ fun CheckInScannerScreen(
 ) {
     val coroutineScope = rememberCoroutineScope()
     var isScanning by remember { mutableStateOf(false) }
-    val assignedEvent = OrganizerRepository.getCurrentAssignedEvent()
-
-    val triggerCheckIn: () -> Unit = {
-        if (!isScanning) {
-            isScanning = true
-            coroutineScope.launch {
-                val targetAttendee = OrganizerRepository.attendeesList.firstOrNull { !it.isCheckedIn }
-                    ?: OrganizerRepository.lastScannedAttendee.value
-                val activeEvent = OrganizerRepository.getCurrentAssignedEvent()
-
-                if (!SeoRouteApiClient.accessToken.isNullOrBlank()) {
-                    val manifestTicket = OrganizerRepository.activeEventManifest.firstOrNull {
-                        it.status == "registered"
-                    } ?: OrganizerRepository.activeEventManifest.firstOrNull()
-
-                    if (manifestTicket != null) {
-                        val qrToken = SeoRouteApiClient.generateDynamicQrToken(
-                            ticketId = manifestTicket.id,
-                            ticketSecret = manifestTicket.ticketSecret
-                        )
-                        SeoRouteApiClient.checkInTicketOnline(
-                            eventId = activeEvent.id,
-                            qrToken = qrToken
-                        )
-                        OrganizerRepository.refreshTicketingManifestAndStats(activeEvent.id)
-                    }
-                }
-
-                val checkedIn = OrganizerRepository.markAttendeeCheckedInLocal(targetAttendee.id)
-                isScanning = false
-                onScanSuccess(checkedIn)
-            }
-        }
-    }
+    var scanError by remember { mutableStateOf<String?>(null) }
+    val assignedEvent = OrganizerRepository.getAvailableAssignedEvents().takeIf { it.isNotEmpty() }
+        ?.let { OrganizerRepository.getCurrentAssignedEvent() }
+    val canScan = assignedEvent != null &&
+        !assignedEvent.id.startsWith("org_") &&
+        !SeoRouteApiClient.accessToken.isNullOrBlank()
 
     Box(
         modifier = modifier
@@ -619,7 +569,7 @@ fun CheckInScannerScreen(
                 Spacer(modifier = Modifier.height(6.dp))
 
                 Text(
-                    text = "Scanning for: ${assignedEvent.title} (${assignedEvent.venueName})",
+                    text = "Scanning for: ${assignedEvent?.title ?: "No event selected"}",
                     color = Color(0xFFC9C9F5),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
@@ -628,124 +578,67 @@ fun CheckInScannerScreen(
 
                 Spacer(modifier = Modifier.height(24.dp))
 
-                // Camera Viewfinder Container (Figma node 109:1271, 342x425dp)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(425.dp)
                         .clip(RoundedCornerShape(24.dp))
-                        .background(Color(0xFF3E456B))
-                        .clickable { triggerCheckIn() }
+                        .background(Color(0xFF3E456B)),
+                    contentAlignment = Alignment.Center
                 ) {
-                    // Decorative background circles inside viewfinder (Figma nodes 109:1272 & 109:1273)
-                    Box(
-                        modifier = Modifier
-                            .offset(x = 1.dp, y = 59.dp)
-                            .size(200.dp)
-                            .clip(CircleShape)
-                            .background(Color(0x22FFFFFF))
-                    )
-                    Box(
-                        modifier = Modifier
-                            .offset(x = 145.dp, y = 170.dp)
-                            .size(256.dp)
-                            .clip(CircleShape)
-                            .background(Color(0x18FFFFFF))
-                    )
-
-                    // 4 Corner Brackets + Center QR Dot Pattern
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        val bracketColor = Color(0xFFF3F4FA)
-                        val strokePx = 5.dp.toPx()
-                        val armLen = 37.dp.toPx()
-
-                        val leftX = 54.dp.toPx()
-                        val rightX = size.width - 54.dp.toPx()
-                        val topY = 72.dp.toPx()
-                        val bottomY = 354.dp.toPx()
-
-                        // Top-left L bracket
-                        drawLine(
-                            color = bracketColor,
-                            start = Offset(leftX, topY),
-                            end = Offset(leftX + armLen, topY),
-                            strokeWidth = strokePx,
-                            cap = StrokeCap.Square
+                    val error = scanError
+                    when {
+                        !canScan || assignedEvent == null -> Text(
+                            "Sign in and select an event available for check-in.",
+                            modifier = Modifier.padding(20.dp),
+                            color = SeoSurface,
+                            textAlign = TextAlign.Center
                         )
-                        drawLine(
-                            color = bracketColor,
-                            start = Offset(leftX, topY),
-                            end = Offset(leftX, topY + armLen),
-                            strokeWidth = strokePx,
-                            cap = StrokeCap.Square
-                        )
-
-                        // Top-right L bracket
-                        drawLine(
-                            color = bracketColor,
-                            start = Offset(rightX - armLen, topY),
-                            end = Offset(rightX, topY),
-                            strokeWidth = strokePx,
-                            cap = StrokeCap.Square
-                        )
-                        drawLine(
-                            color = bracketColor,
-                            start = Offset(rightX, topY),
-                            end = Offset(rightX, topY + armLen),
-                            strokeWidth = strokePx,
-                            cap = StrokeCap.Square
-                        )
-
-                        // Bottom-left L bracket
-                        drawLine(
-                            color = bracketColor,
-                            start = Offset(leftX, bottomY),
-                            end = Offset(leftX + armLen, bottomY),
-                            strokeWidth = strokePx,
-                            cap = StrokeCap.Square
-                        )
-                        drawLine(
-                            color = bracketColor,
-                            start = Offset(leftX, bottomY - armLen),
-                            end = Offset(leftX, bottomY),
-                            strokeWidth = strokePx,
-                            cap = StrokeCap.Square
-                        )
-
-                        // Bottom-right L bracket
-                        drawLine(
-                            color = bracketColor,
-                            start = Offset(rightX - armLen, bottomY),
-                            end = Offset(rightX, bottomY),
-                            strokeWidth = strokePx,
-                            cap = StrokeCap.Square
-                        )
-                        drawLine(
-                            color = bracketColor,
-                            start = Offset(rightX, bottomY - armLen),
-                            end = Offset(rightX, bottomY),
-                            strokeWidth = strokePx,
-                            cap = StrokeCap.Square
-                        )
-
-                        // Center QR code dots (Figma nodes 109:1282..109:1353)
-                        val dotSize = 7.dp.toPx()
-                        val stepX = 8.dp.toPx()
-                        val startX = (size.width - (17 * stepX)) / 2f
-                        val startY = 153.dp.toPx()
-                        val rowYOffsets = listOf(0f, 8f, 24f, 32f, 48f, 56f, 72f, 80f, 96f, 104f, 120f, 128f)
-
-                        SCANNER_QR_ROWS.forEachIndexed { rIdx, cols ->
-                            val y = startY + rowYOffsets[rIdx].dp.toPx()
-                            cols.forEach { col ->
-                                drawRoundRect(
-                                    color = Color(0xFFD6DAE8),
-                                    topLeft = Offset(startX + col * stepX, y),
-                                    size = Size(dotSize, dotSize),
-                                    cornerRadius = CornerRadius(1.dp.toPx(), 1.dp.toPx())
-                                )
+                        isScanning -> Text("Validating ticket…", color = SeoSurface)
+                        error != null -> Column(
+                            modifier = Modifier.padding(20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(error, color = SeoSurface, textAlign = TextAlign.Center)
+                            androidx.compose.material3.TextButton(onClick = { scanError = null }) {
+                                Text("Scan again", color = SeoSurface)
                             }
                         }
+                        else -> TicketQrCamera(
+                            modifier = Modifier.fillMaxSize(),
+                            onQrRead = { token ->
+                                if (!isScanning && scanError == null) {
+                                    isScanning = true
+                                    coroutineScope.launch {
+                                        SeoRouteApiClient.checkInTicketOnline(assignedEvent.id, token)
+                                            .onSuccess { scan ->
+                                                if (scan.result == "accepted") {
+                                                    val name = OrganizerRepository.attendeesList
+                                                        .firstOrNull { it.id == scan.ticketId }?.name
+                                                    OrganizerRepository.refreshTicketingManifestAndStats(assignedEvent.id)
+                                                    val attendee = OrganizerRepository.attendeesList
+                                                        .firstOrNull { it.id == scan.ticketId }
+                                                    onScanSuccess(attendee ?: AttendeeCheckInItem(
+                                                        id = scan.ticketId,
+                                                        name = name ?: "Guest",
+                                                        isCheckedIn = true
+                                                    ))
+                                                } else {
+                                                    scanError = when (scan.result) {
+                                                        "already_used", "duplicate" -> "This ticket has already been checked in."
+                                                        "expired" -> "This QR expired. Ask the guest to open their ticket again."
+                                                        "invalid" -> "This QR is invalid for the selected event."
+                                                        else -> "Check-in was not accepted."
+                                                    }
+                                                }
+                                            }.onFailure {
+                                                scanError = "Could not validate the ticket. Check your connection and scan again."
+                                            }
+                                        isScanning = false
+                                    }
+                                }
+                            }
+                        )
                     }
                 }
 
@@ -795,26 +688,6 @@ fun CheckInScannerScreen(
                         }
                     }
                 }
-            }
-
-            // Bottom "Enter ticket code manually" white button (Figma node 109:1360)
-            Box(
-                modifier = Modifier
-                    .padding(top = 24.dp, bottom = 36.dp)
-                    .fillMaxWidth()
-                    .height(54.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(SeoSurface)
-                    .clickable { triggerCheckIn() },
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = if (isScanning) "Validating ticket..." else "Enter ticket code manually",
-                    color = Color(0xFF252C5C),
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center
-                )
             }
         }
     }

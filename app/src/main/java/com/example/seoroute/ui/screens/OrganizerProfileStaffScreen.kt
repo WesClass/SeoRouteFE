@@ -73,7 +73,8 @@ fun OrganizerProfileStaffScreen(
     selectedNavTab: OrganizerNavTab = OrganizerNavTab.PROFILE,
     onNavTabSelected: (OrganizerNavTab) -> Unit,
     onSignOutClick: () -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenScanner: (String) -> Unit = {}
 ) {
     val staffMembers = OrganizerRepository.gateStaffList
     val profile by OrganizerRepository.organizerProfile
@@ -616,7 +617,7 @@ fun OrganizerProfileStaffScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "Sync Manifest",
+                                text = if (isScanning) "Syncing…" else "Sync Manifest",
                                 color = OrgPurple,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold
@@ -632,41 +633,12 @@ fun OrganizerProfileStaffScreen(
                                 .background(Color(0xFF0E9F6E))
                                 .clickable {
                                     val evt = activeScanEvent ?: return@clickable
-                                    coroutineScope.launch {
-                                        isScanning = true
-                                        if (OrganizerRepository.activeEventManifest.isEmpty()) {
-                                            OrganizerRepository.refreshTicketingManifestAndStats(evt.id)
-                                        }
-                                        val nextTicket = OrganizerRepository.activeEventManifest.firstOrNull {
-                                            it.status == "registered"
-                                        } ?: OrganizerRepository.activeEventManifest.firstOrNull()
-
-                                        if (nextTicket != null) {
-                                            val liveQrToken = SeoRouteApiClient.generateDynamicQrToken(
-                                                ticketId = nextTicket.id,
-                                                ticketSecret = nextTicket.ticketSecret
-                                            )
-                                            SeoRouteApiClient.checkInTicketOnline(
-                                                eventId = evt.id,
-                                                qrToken = liveQrToken
-                                            ).onSuccess { scanRes ->
-                                                OrganizerRepository.refreshTicketingManifestAndStats(evt.id)
-                                                scannerStatusMessage =
-                                                    "Gate Scan Result: ${scanRes.result.uppercase()} (Ticket #${scanRes.ticketId.take(8)})"
-                                            }.onFailure { err ->
-                                                scannerStatusMessage = "Scan error: ${err.message}"
-                                            }
-                                        } else {
-                                            scannerStatusMessage =
-                                                "No registered tickets in manifest for '${evt.title}' yet."
-                                        }
-                                        isScanning = false
-                                    }
+                                    onOpenScanner(evt.id)
                                 },
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = if (isScanning) "Scanning..." else "Scan Gate QR",
+                                text = "Scan Gate QR",
                                 color = SeoSurface,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold
