@@ -83,7 +83,9 @@ data class BookedTicket(
     val event: SeoEvent,
     val statusText: String = "CONFIRMED",
     val subtitleText: String,
-    val isHeroLayout: Boolean
+    val isHeroLayout: Boolean,
+    val eventEndsAt: java.time.Instant? = null,
+    val eventStatus: String = ""
 )
 
 object SampleEvents {
@@ -334,32 +336,20 @@ object SampleEvents {
         autumnGardenWalk
     )
 
-    val savedEvents = mutableStateListOf(
-        museumAfterHours,
-        seoulCultureNight,
-        futureSeoulMeetup,
-        autumnGardenWalk
-    )
-
-    val myTickets = mutableStateListOf(
-        BookedTicket(
-            id = "ticket_future_seoul",
-            event = futureSeoulMeetup,
-            subtitleText = "Tue, Nov 17 · Mapo Startup Center",
-            isHeroLayout = true
-        ),
-        BookedTicket(
-            id = "ticket_han_river",
-            event = hanRiverWalk,
-            subtitleText = "Sat, Nov 21",
-            isHeroLayout = false
-        )
-    )
+    val savedEvents = mutableStateListOf<SeoEvent>()
+    val myTickets = mutableStateListOf<BookedTicket>()
 
     val liveNotifications = mutableStateListOf<ApiNotificationDto>()
     val isLiveBackendSynced = mutableStateOf(false)
 
+    fun clearAccountData() {
+        savedEvents.clear()
+        myTickets.clear()
+        liveNotifications.clear()
+    }
+
     suspend fun syncFromBackend() {
+        val session = SeoRouteApiClient.accessToken
         SeoRouteApiClient.fetchPublicEvents().onSuccess { remoteEvents ->
             if (remoteEvents.isNotEmpty()) {
                 exploreEvents.clear()
@@ -367,21 +357,21 @@ object SampleEvents {
                 isLiveBackendSynced.value = true
             }
         }
-        if (!SeoRouteApiClient.accessToken.isNullOrBlank()) {
+        if (!session.isNullOrBlank() && SeoRouteApiClient.accessToken == session) {
             SeoRouteApiClient.fetchMyTickets().onSuccess { remoteTickets ->
-                if (remoteTickets.isNotEmpty()) {
+                if (SeoRouteApiClient.accessToken == session) {
                     myTickets.clear()
                     myTickets.addAll(remoteTickets)
                 }
             }
             SeoRouteApiClient.fetchMyInterests().onSuccess { remoteInterests ->
-                if (remoteInterests.isNotEmpty()) {
+                if (SeoRouteApiClient.accessToken == session) {
                     savedEvents.clear()
                     savedEvents.addAll(remoteInterests)
                 }
             }
             SeoRouteApiClient.fetchNotifications().onSuccess { remoteNotifs ->
-                if (remoteNotifs.isNotEmpty()) {
+                if (SeoRouteApiClient.accessToken == session) {
                     liveNotifications.clear()
                     liveNotifications.addAll(remoteNotifs)
                 }

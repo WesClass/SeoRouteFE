@@ -952,7 +952,10 @@ object SeoRouteApiClient {
             event = seoEvent,
             statusText = statusLabel,
             subtitleText = "${seoEvent.bookingShortDate} · ${seoEvent.venueName}",
-            isHeroLayout = index == 0
+            isHeroLayout = index == 0,
+            eventEndsAt = (parseSeoulZdt(eventObj.optString("end_time"))
+                ?: parseSeoulZdt(eventObj.optString("start_time")))?.toInstant(),
+            eventStatus = eventObj.optString("status")
         )
     }
 

@@ -113,6 +113,7 @@ object AuthRepository {
         firebase.signOut()
         currentUser.value = null
         SeoRouteApiClient.accessToken = null
+        SampleEvents.clearAccountData()
         CoroutineScope(Dispatchers.IO).launch {
             SeoRouteApiClient.clearStoredSession()
             if (wasFirebaseSession) {

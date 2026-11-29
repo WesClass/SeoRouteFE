@@ -85,14 +85,14 @@ fun SavedEventsScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // "7 saved events" + Filter sliders icon
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "7 saved events",
+                    text = if (SampleEvents.savedEvents.size == 1) "1 saved event"
+                    else "${SampleEvents.savedEvents.size} saved events",
                     color = SeoTextSecondary,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Normal
@@ -118,6 +118,9 @@ fun SavedEventsScreen(
             Column(
                 verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
+                if (SampleEvents.savedEvents.isEmpty()) {
+                    Text("No saved events yet.", color = SeoTextSecondary)
+                }
                 SampleEvents.savedEvents.forEach { event ->
                     EventHorizontalCard(
                         event = event,

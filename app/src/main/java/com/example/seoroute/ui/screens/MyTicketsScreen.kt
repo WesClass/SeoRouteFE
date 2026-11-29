@@ -63,6 +63,17 @@ fun MyTicketsScreen(
 ) {
     var selectedFilter by remember { mutableStateOf("Upcoming") }
     val ticketFilters = listOf("Upcoming", "Past", "Cancelled")
+    val now = java.time.Instant.now()
+    val visibleTickets = SampleEvents.myTickets.filter { ticket ->
+        val cancelled = ticket.statusText == "CANCELLED" || ticket.eventStatus.equals("cancelled", ignoreCase = true)
+        val past = ticket.statusText == "ATTENDED" || ticket.eventStatus.equals("ended", ignoreCase = true) ||
+            ticket.eventEndsAt?.let { !it.isAfter(now) } == true
+        when (selectedFilter) {
+            "Cancelled" -> cancelled
+            "Past" -> !cancelled && past
+            else -> !cancelled && !past
+        }
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -129,7 +140,10 @@ fun MyTicketsScreen(
             Column(
                 verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
-                SampleEvents.myTickets.forEach { ticket ->
+                if (visibleTickets.isEmpty()) {
+                    Text("No ${selectedFilter.lowercase()} tickets.", color = SeoTextSecondary)
+                }
+                visibleTickets.forEach { ticket ->
                     if (ticket.isHeroLayout) {
                         HeroTicketCard(
                             ticket = ticket,
