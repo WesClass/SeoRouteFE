@@ -34,7 +34,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.seoroute.R
-import com.example.seoroute.model.DummyAuthRepository
+import com.example.seoroute.model.AuthRepository
 import com.example.seoroute.model.EventTagStyle
 import com.example.seoroute.model.NavTab
 import com.example.seoroute.ui.components.EventBadgePill
@@ -61,7 +61,7 @@ fun UserProfileScreen(
     onOrganizerStudioClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val currentUser = DummyAuthRepository.currentUser.value
+    val currentUser = AuthRepository.currentUser.value
     val displayName = currentUser?.username ?: "Guest account"
     val displayEmail = currentUser?.email ?: "user@example.com"
     val avatarLetter = currentUser?.username?.firstOrNull()?.uppercaseChar()?.toString() ?: "R"
@@ -202,7 +202,7 @@ fun UserProfileScreen(
             Row(
                 modifier = Modifier
                     .clickable {
-                        DummyAuthRepository.currentUser.value = null
+                        AuthRepository.currentUser.value = null
                         onSignOutClick()
                     }
                     .padding(vertical = 8.dp, horizontal = 2.dp),

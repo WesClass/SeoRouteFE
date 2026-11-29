@@ -26,6 +26,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,8 +46,7 @@ import androidx.compose.ui.unit.sp
 import com.example.seoroute.R
 import com.example.seoroute.ui.components.TicketQrCamera
 import com.example.seoroute.model.AttendeeCheckInItem
-import com.example.seoroute.model.DummyAuthRepository
-import com.example.seoroute.model.OrganizerEventItem
+import com.example.seoroute.model.AuthRepository
 import com.example.seoroute.model.OrganizerNavTab
 import com.example.seoroute.model.OrganizerRepository
 import com.example.seoroute.network.SeoRouteApiClient
@@ -76,19 +76,24 @@ fun AttendeeManagementScreen(
     onBackClick: () -> Unit,
     onOpenScannerClick: (AttendeeCheckInItem?) -> Unit = {},
     onSignOutClick: () -> Unit = {},
-    isTicketingStaffOnly: Boolean = DummyAuthRepository.currentUser.value?.isTicketingStaffOnly == true,
+    isTicketingStaffOnly: Boolean = AuthRepository.currentUser.value?.isTicketingStaffOnly == true,
     modifier: Modifier = Modifier
 ) {
     var searchQuery by remember { mutableStateOf("") }
-    val coroutineScope = rememberCoroutineScope()
-    val allAttendees = OrganizerRepository.attendeesList
     val assignedEvents = OrganizerRepository.getAvailableAssignedEvents()
     var selectedEventIdx by OrganizerRepository.selectedTicketingEventIndex
     val safeIdx = selectedEventIdx.coerceIn(0, (assignedEvents.size - 1).coerceAtLeast(0))
-    val activeAssignedEvent: OrganizerEventItem = assignedEvents.getOrNull(safeIdx)
-        ?: OrganizerRepository.createDefaultNewEvent()
-    val displayedEventTitle = activeAssignedEvent.title.ifBlank { eventTitle }
-    val stats = OrganizerRepository.activeEventStats.value
+    val activeAssignedEvent = assignedEvents.getOrNull(safeIdx)
+    val eventId = activeAssignedEvent?.id?.takeUnless { it.startsWith("org_") }
+        ?.takeIf { !SeoRouteApiClient.accessToken.isNullOrBlank() }
+    var retry by remember { mutableStateOf(0) }
+    LaunchedEffect(eventId, retry) {
+        eventId?.let { OrganizerRepository.refreshTicketingManifestAndStats(it) }
+    }
+    val hasCurrentData = eventId != null && OrganizerRepository.attendanceEventId.value == eventId
+    val displayedEventTitle = activeAssignedEvent?.title?.ifBlank { eventTitle } ?: "No event selected"
+    val allAttendees = if (hasCurrentData) OrganizerRepository.attendeesList else emptyList()
+    val stats = OrganizerRepository.activeEventStats.value.takeIf { hasCurrentData }
 
     val filteredAttendees = if (searchQuery.isBlank()) {
         allAttendees
@@ -96,12 +101,10 @@ fun AttendeeManagementScreen(
         allAttendees.filter { it.name.contains(searchQuery.trim(), ignoreCase = true) }
     }
 
-    val checkedInCount = stats?.checkedIn ?: allAttendees.count { it.isCheckedIn }.coerceAtLeast(8)
-    val totalCount = stats?.total?.takeIf { it > 0 }
-        ?: activeAssignedEvent.bookedCount.takeIf { it > 0 }
-        ?: 18
-    val percentCheckedIn = if (totalCount > 0) ((checkedInCount * 100) / totalCount).coerceIn(0, 100) else 44
-    val progressFraction = (percentCheckedIn / 100f).coerceIn(0.05f, 1f)
+    val percentCheckedIn = stats?.let {
+        if (it.total > 0) ((it.checkedIn * 100L) / it.total).coerceIn(0L, 100L).toInt() else 0
+    }
+    val progressFraction = (percentCheckedIn ?: 0) / 100f
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -158,7 +161,7 @@ fun AttendeeManagementScreen(
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
                             .background(SeoPrimaryLight)
-                            .clickable { onOpenScannerClick(null) }
+                            .clickable(enabled = eventId != null) { onOpenScannerClick(null) }
                             .padding(horizontal = 12.dp, vertical = 6.dp)
                     ) {
                         Text(
@@ -175,7 +178,7 @@ fun AttendeeManagementScreen(
                                 .clip(RoundedCornerShape(50))
                                 .background(Color(0xFFFEECEB))
                                 .clickable {
-                                    DummyAuthRepository.signOut()
+                                    AuthRepository.signOut()
                                     onSignOutClick()
                                 }
                                 .padding(horizontal = 11.dp, vertical = 6.dp)
@@ -233,7 +236,7 @@ fun AttendeeManagementScreen(
                             lineHeight = 18.sp
                         )
                         Text(
-                            text = "${activeAssignedEvent.dateLabel} · ${activeAssignedEvent.venueName} · Capacity ${activeAssignedEvent.capacityLimit}",
+                            text = activeAssignedEvent?.let { "${it.dateLabel} · ${it.venueName} · Capacity ${it.capacityLimit}" }.orEmpty(),
                             color = SeoTextSecondary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Normal,
@@ -247,12 +250,7 @@ fun AttendeeManagementScreen(
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(SeoPrimaryLight)
                                 .clickable {
-                                    val nextIdx = (safeIdx + 1) % assignedEvents.size
-                                    selectedEventIdx = nextIdx
-                                    val nextEvt = assignedEvents[nextIdx]
-                                    coroutineScope.launch {
-                                        OrganizerRepository.refreshTicketingManifestAndStats(nextEvt.id)
-                                    }
+                                    selectedEventIdx = (safeIdx + 1) % assignedEvents.size
                                 }
                                 .padding(horizontal = 10.dp, vertical = 6.dp)
                         ) {
@@ -297,14 +295,14 @@ fun AttendeeManagementScreen(
                         verticalAlignment = Alignment.Bottom
                     ) {
                         Text(
-                            text = "$checkedInCount / $totalCount",
+                            text = stats?.let { "${it.checkedIn} / ${it.total}" } ?: "—",
                             color = SeoSurface,
                             fontSize = 27.sp,
                             fontWeight = FontWeight.Bold,
                             lineHeight = 32.sp
                         )
                         Text(
-                            text = "$percentCheckedIn% checked in",
+                            text = percentCheckedIn?.let { "$it% checked in" } ?: "Check-in totals unavailable",
                             color = SeoSurface,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
@@ -399,7 +397,7 @@ fun AttendeeManagementScreen(
                     lineHeight = 21.sp
                 )
                 Text(
-                    text = "$totalCount total",
+                    text = stats?.let { "${it.total} total" }.orEmpty(),
                     color = SeoTextSecondary,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Normal,
@@ -411,6 +409,18 @@ fun AttendeeManagementScreen(
 
             // Attendee Rows List (Figma nodes 109:1183..109:1221)
             Column(modifier = Modifier.fillMaxWidth()) {
+                val error = OrganizerRepository.attendanceError.value.takeIf { hasCurrentData }
+                when {
+                    eventId == null -> Text("No event available for attendance.")
+                    !hasCurrentData || OrganizerRepository.attendanceLoading.value -> Text("Loading attendance…")
+                    error != null -> {
+                        Text(error)
+                        androidx.compose.material3.TextButton(onClick = { retry++ }) { Text("Retry") }
+                    }
+                    allAttendees.isEmpty() -> Text("No attendees yet.")
+                    filteredAttendees.isEmpty() -> Text("No matching attendees.")
+                    else -> Unit
+                }
                 filteredAttendees.forEachIndexed { index, attendee ->
                     AttendeeListRow(
                         attendee = attendee,

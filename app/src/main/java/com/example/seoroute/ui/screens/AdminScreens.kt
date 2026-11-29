@@ -52,7 +52,7 @@ import androidx.compose.ui.unit.sp
 import com.example.seoroute.R
 import com.example.seoroute.model.AdminAgencyItem
 import com.example.seoroute.model.AdminNavTab
-import com.example.seoroute.model.DummyAuthRepository
+import com.example.seoroute.model.AuthRepository
 import com.example.seoroute.model.OrganizerEventItem
 import com.example.seoroute.model.OrganizerEventStatus
 import com.example.seoroute.model.OrganizerRepository
@@ -141,7 +141,7 @@ fun AdminOverviewScreen(
                         .clip(RoundedCornerShape(50))
                         .background(Color(0xFFFEECEB))
                         .clickable {
-                            DummyAuthRepository.signOut()
+                            AuthRepository.signOut()
                             onSignOutClick()
                         }
                         .padding(horizontal = 12.dp, vertical = 5.dp)

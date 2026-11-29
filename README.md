@@ -12,23 +12,21 @@ SeoRoute is an Android app for discovering events in Seoul, reserving tickets, a
 | **Admin** | Overview requests platform stats. The Console loads events across organizers and opens the selected event for editing. The Agencies screen can create an agency through the API. | Verify the stats field mapping against the deployed response. The Agencies list still mixes seeded and API data, and edit/remove are session-local. Admin event creation and persistent agency edits/removals require backend support. |
 
 ## To-dos
-- [ ] Implement Firebase Authentication. Connect email/password sign-up and sign-in, plus Google sign-in. Exchange the Firebase ID token through /auth/sync, then route using the role returned by the backend. Keep dev/demo login separate from the normal sign-in flow.
+- [x] Wire Google sign-in to Firebase and exchange the Firebase ID token through `/auth/sync`.
+- [ ] Verify Google sign-in, role routing, and sign-out on a device. Firebase email/password sign-in and signup are pending.
 - [x] Integrate CameraX and ML Kit for QR scanning and online check-in. The app shows success only when the backend accepts the scan.
 - [ ] Test the full flow on devices. Sign in → book a free or simulated paid ticket → open My Tickets → scan the QR → verify check-in. Also test expired and already-used tickets, failed bookings, and a staff account after access is granted or removed.
 - [ ] Organizer Overview: Replace the hardcoded 142 with an API-backed reservation total. Decide whether the metric counts current bookings, checked-in attendees, or all-time reservations.
-- [ ] Organizer events and People: Handle pagination and clear stale data when the API returns an empty list. Remove fake check-in totals. Make event cancellation reflect the backend response before updating the list.
+- [x] Organizer events and People: Handle pagination and clear stale data when the API returns an empty list. Remove fake check-in totals. Make event cancellation reflect the backend response before updating the list.
 - [ ] Organizer Profile: Replace the placeholder edit action and hardcoded phone toggle with an actual profile form.
 - [ ] Admin Agencies and Overview: Show only backend agencies, remove fabricated active-event counts, and verify the stats fields against a real API response. Hide unsupported admin actions until the necessary routes are available.
-- [ ] Dev login: Confirm whether /auth/dev rewrites existing roles. If the team keeps dev login for QA, have it preserve an existing user’s stored role and organizer affiliation.
-- [ ] Admin operations: Agree on endpoints for creating events on behalf of an agency and editing or removing agencies.
-- [ ] Gate staff rules: Confirm whether manual promotion and removal are sufficient or whether access should be event-specific and expire automatically.
 
 ## Tech stack
 
 - **Android UI** — Kotlin, Jetpack Compose, and Material 3. Minimum SDK 34, compile and target SDK 37.
 - **Networking and sessions** — Retrofit, OkHttp, Kotlin coroutines, JSON mapping, and AndroidX DataStore for the backend session.
 - **Ticket QR** - ZXing Core for encoding, HMAC-SHA256 for rotating ticket tokens, and CameraX with bundled ML Kit Barcode Scanning for decoding.
-- **Firebase** — Authentication and Cloud Messaging dependencies are configured. Interactive login and sign-up still use the dev/demo flow, and push notifications are pending.
+- **Firebase** - Google sign-in uses Android Credential Manager and Firebase Authentication. Cloud Messaging dependencies are configured, and push notifications are pending.
 - **Build** — Gradle Kotlin DSL, the Gradle wrapper, and a version catalog.
 
 ## Project structure
@@ -62,12 +60,15 @@ SeoRoute/
 
 The configured API base URL is [`https://api.smbgarasibmw.my.id/api/v1/`](https://api.smbgarasibmw.my.id/api/v1/), set in [`app/build.gradle.kts`](app/build.gradle.kts). [`SeoRouteRetrofitService.kt`](app/src/main/java/com/example/seoroute/network/SeoRouteRetrofitService.kt) declares the routes, and [`SeoRouteApiClient.kt`](app/src/main/java/com/example/seoroute/network/SeoRouteApiClient.kt) attaches the backend bearer token and maps responses to app models.
 
-The active sign-in flow uses `/auth/dev` and can fall back to local demo accounts. Android sends a demo role hint, and the dev endpoint can return an attendee session when the role is omitted. The Firebase ID-token exchange via `/auth/sync` has a client method and still needs wiring to the login UI. Endpoint payloads and server behavior are documented in the backend repository.
+**Continue with Google** signs in with Firebase and sends the Firebase ID token to `/auth/sync`. The app stores the SeoRoute session and uses the role returned by the backend. Google sign-in errors appear on the sign-in screen.
+
+Debug builds also show a separate **Dev sign-in** option for QA. It uses `/auth/dev` when available and can fall back to a local demo account. Endpoint payloads and server behavior are documented in the backend repository.
 
 ## Run locally
 
 1. Open the repository in Android Studio and install Android SDK 37. The Gradle daemon configuration targets JDK 25.
 2. Obtain the team's Firebase Android configuration for `com.example.seoroute` and place it at `app/google-services.json`. Git ignores this file.
+   For Google sign-in, register the build signing key's SHA-1 and SHA-256 fingerprints in the Firebase project and use the current configuration file.
 3. Sync Gradle and run the `app` configuration on an emulator or device running API 34 or later. Backend-dependent flows require network access and an account supported by the deployed environment.
 
 To build a debug APK from the repository root, run `./gradlew :app:assembleDebug` on macOS/Linux or `.\gradlew.bat :app:assembleDebug` in Windows PowerShell.

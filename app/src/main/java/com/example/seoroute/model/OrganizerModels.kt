@@ -13,6 +13,9 @@ import com.example.seoroute.ui.theme.SeoFilterChipBg
 import com.example.seoroute.ui.theme.SeoGreenBg
 import com.example.seoroute.ui.theme.SeoGreenText
 import com.example.seoroute.ui.theme.SeoTextSecondary
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
 
 enum class OrganizerNavTab(val label: String, @DrawableRes val iconRes: Int) {
     OVERVIEW("Overview", R.drawable.ic_org_nav_overview),
@@ -314,6 +317,10 @@ object OrganizerRepository {
     val ticketingEvents = mutableStateListOf<OrganizerEventItem>()
     val selectedTicketingEventIndex = mutableStateOf(0)
     val activeEventStats = mutableStateOf<ApiTicketingStatsDto?>(null)
+    val attendanceEventId = mutableStateOf<String?>(null)
+    val attendanceLoading = mutableStateOf(false)
+    val attendanceError = mutableStateOf<String?>(null)
+    private var attendanceRequest = 0
     val activeEventManifest = mutableStateListOf<ApiManifestTicketDto>()
 
     val attendeesList = mutableStateListOf(
@@ -393,23 +400,14 @@ object OrganizerRepository {
             SeoRouteApiClient.fetchOrganizerProfile().onSuccess { profile ->
                 organizerProfile.value = profile
             }
-            SeoRouteApiClient.fetchOrganizerEvents().onSuccess { events ->
-                if (events.isNotEmpty()) {
-                    allOrganizerEvents.clear()
-                    allOrganizerEvents.addAll(events)
-                }
+            SeoRouteApiClient.fetchOrganizerEvents(allPages = true).onSuccess { events ->
+                allOrganizerEvents.clear()
+                allOrganizerEvents.addAll(events)
             }
             // Both `organizer` and `ticketing` roles can call `/api/v1/ticketing/events`
             SeoRouteApiClient.fetchTicketingEvents().onSuccess { tEvents ->
-                if (tEvents.isNotEmpty()) {
-                    ticketingEvents.clear()
-                    ticketingEvents.addAll(tEvents)
-                    if (allOrganizerEvents.isEmpty()) {
-                        allOrganizerEvents.addAll(tEvents)
-                    }
-                    val firstId = tEvents.first().id
-                    refreshTicketingManifestAndStats(firstId)
-                }
+                ticketingEvents.clear()
+                ticketingEvents.addAll(tEvents)
             }
             SeoRouteApiClient.fetchOrganizerStaff().onSuccess { staff ->
                 if (staff.isNotEmpty()) {
@@ -420,39 +418,67 @@ object OrganizerRepository {
         }
     }
 
-    suspend fun refreshTicketingManifestAndStats(eventId: String) {
-        SeoRouteApiClient.fetchTicketingStats(eventId).onSuccess { stats ->
-            activeEventStats.value = stats
-        }
-        SeoRouteApiClient.fetchTicketingManifest(eventId).onSuccess { manifest ->
-            activeEventManifest.clear()
-            activeEventManifest.addAll(manifest)
-        }
-        SeoRouteApiClient.fetchOrganizerEventAttendees(eventId).onSuccess { remoteAttendees ->
-            if (remoteAttendees.isNotEmpty()) {
-                attendeesList.clear()
-                remoteAttendees.forEachIndexed { idx, row ->
-                    val secret = activeEventManifest.firstOrNull { it.id == row.ticketId }?.ticketSecret.orEmpty()
+    suspend fun refreshTicketingManifestAndStats(eventId: String): Unit = coroutineScope {
+        val request = ++attendanceRequest
+        attendanceEventId.value = eventId
+        attendanceLoading.value = true
+        attendanceError.value = null
+        activeEventStats.value = null
+        activeEventManifest.clear()
+        attendeesList.clear()
+        try {
+            val ticketingOnly = AuthRepository.currentUser.value?.isTicketingStaffOnly == true
+            val stats = async { SeoRouteApiClient.fetchTicketingStats(eventId) }
+            val manifest = async { SeoRouteApiClient.fetchTicketingManifest(eventId) }
+            val attendees = if (ticketingOnly) null else async { SeoRouteApiClient.fetchOrganizerEventAttendees(eventId) }
+            val statsResult = stats.await()
+            val manifestResult = manifest.await()
+            val attendeeResult = attendees?.await()
+            ensureActive()
+            if (request == attendanceRequest) {
+                activeEventStats.value = statsResult.getOrNull()
+                activeEventManifest.addAll(manifestResult.getOrNull().orEmpty())
+                val secretsById = activeEventManifest.associate { it.id to it.ticketSecret }
+                attendeeResult?.getOrNull().orEmpty().forEachIndexed { idx, row ->
                     attendeesList += AttendeeCheckInItem(
                         id = row.ticketId,
                         name = row.name,
                         isCheckedIn = row.status.equals("attended", ignoreCase = true) || row.scannedAt != null,
                         avatarColorIsWarm = idx % 2 == 1,
-                        ticketSecret = secret
+                        ticketSecret = secretsById[row.ticketId].orEmpty()
                     )
                 }
+                if (ticketingOnly) {
+                    activeEventManifest.forEach { ticket ->
+                        attendeesList += AttendeeCheckInItem(
+                            id = ticket.id,
+                            name = "Ticket ${ticket.id.take(8)}",
+                            isCheckedIn = ticket.status == "attended",
+                            ticketSecret = ticket.ticketSecret
+                        )
+                    }
+                }
+                attendanceError.value = when {
+                    attendeeResult?.isFailure == true || (ticketingOnly && manifestResult.isFailure) ->
+                        "Could not load the attendee list."
+                    statsResult.isFailure -> "Could not load check-in totals."
+                    else -> null
+                }
             }
+        } finally {
+            if (request == attendanceRequest) attendanceLoading.value = false
         }
     }
 
     fun getAvailableAssignedEvents(): List<OrganizerEventItem> {
-        return ticketingEvents.ifEmpty { allOrganizerEvents }.ifEmpty { dashboardEvents }
+        return if (AuthRepository.currentUser.value?.isTicketingStaffOnly == true) ticketingEvents
+        else allOrganizerEvents
     }
 
     fun getCurrentAssignedEvent(): OrganizerEventItem {
         val list = getAvailableAssignedEvents()
         val idx = selectedTicketingEventIndex.value.coerceIn(0, (list.size - 1).coerceAtLeast(0))
-        return list[idx]
+        return list.getOrNull(idx) ?: createDefaultNewEvent()
     }
 
     fun markAttendeeCheckedInLocal(attendeeId: String): AttendeeCheckInItem {

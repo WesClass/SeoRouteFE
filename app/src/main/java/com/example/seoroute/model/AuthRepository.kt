@@ -1,13 +1,27 @@
 package com.example.seoroute.model
 
+import android.content.Context
+import androidx.credentials.ClearCredentialStateRequest
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import com.example.seoroute.BuildConfig
+import com.example.seoroute.R
 import com.example.seoroute.network.SeoRouteApiClient
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.google.firebase.FirebaseApp
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.GoogleAuthProvider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 
-data class DummyUserAccount(
+data class SignedInUser(
     val username: String,
     val email: String,
     val password: String,
@@ -27,11 +41,10 @@ data class DummyUserAccount(
 }
 
 /**
- * Authentication manager that connects to the live backend (`POST /api/v1/auth/dev` and `/api/v1/auth/sync`)
- * with an automatic offline fallback to seeded accounts.
+ * Exchanges Firebase credentials for a SeoRoute session and supports seeded accounts in debug builds.
  */
-object DummyAuthRepository {
-    val demoAccount = DummyUserAccount(
+object AuthRepository {
+    val demoAccount = SignedInUser(
         username = "Kim Minji",
         email = "attendee1@example.com",
         password = "password123",
@@ -39,7 +52,7 @@ object DummyAuthRepository {
         role = "attendee"
     )
 
-    val demoOrganizerAccount = DummyUserAccount(
+    val demoOrganizerAccount = SignedInUser(
         username = "Hangang Live EO",
         email = "organizer@hanganglive.example",
         password = "password123",
@@ -48,7 +61,7 @@ object DummyAuthRepository {
         organizerId = "00000000-0000-0000-0000-000000000002"
     )
 
-    val demoTicketingAccount = DummyUserAccount(
+    val demoTicketingAccount = SignedInUser(
         username = "Gate A Scanner",
         email = "gate1@hanganglive.example",
         password = "password123",
@@ -57,7 +70,7 @@ object DummyAuthRepository {
         organizerId = "00000000-0000-0000-0000-000000000002"
     )
 
-    val demoAdminAccount = DummyUserAccount(
+    val demoAdminAccount = SignedInUser(
         username = "Platform Admin",
         email = "admin@seoroute.example",
         password = "password123",
@@ -70,7 +83,7 @@ object DummyAuthRepository {
         demoOrganizerAccount,
         demoTicketingAccount,
         demoAdminAccount,
-        DummyUserAccount(
+        SignedInUser(
             username = "Gate B Scanner",
             email = "gate2@hanganglive.example",
             password = "password123",
@@ -78,13 +91,13 @@ object DummyAuthRepository {
             role = "ticketing",
             organizerId = "00000000-0000-0000-0000-000000000002"
         ),
-        DummyUserAccount(
+        SignedInUser(
             username = "SeoulExplorer",
             email = "demo@seoroute.com",
             password = "password123",
             isOrganizer = false
         ),
-        DummyUserAccount(
+        SignedInUser(
             username = "JisooKim",
             email = "jisoo@seoroute.com",
             password = "password123",
@@ -92,13 +105,22 @@ object DummyAuthRepository {
         )
     )
 
-    val currentUser = mutableStateOf<DummyUserAccount?>(null)
+    val currentUser = mutableStateOf<SignedInUser?>(null)
 
     fun signOut() {
+        val firebase = FirebaseAuth.getInstance()
+        val wasFirebaseSession = firebase.currentUser != null
+        firebase.signOut()
         currentUser.value = null
         SeoRouteApiClient.accessToken = null
         CoroutineScope(Dispatchers.IO).launch {
             SeoRouteApiClient.clearStoredSession()
+            if (wasFirebaseSession) {
+                runCatching {
+                    CredentialManager.create(FirebaseApp.getInstance().applicationContext)
+                        .clearCredentialState(ClearCredentialStateRequest())
+                }
+            }
         }
     }
 
@@ -106,7 +128,8 @@ object DummyAuthRepository {
      * Authenticates against the deployed backend `POST /api/v1/auth/dev` and stores the JWT token,
      * then syncs live events/tickets/organizer data. Falls back to local validation if offline.
      */
-    suspend fun signInRemoteOrLocal(emailInput: String, passwordInput: String): Result<DummyUserAccount> {
+    suspend fun signInRemoteOrLocal(emailInput: String, passwordInput: String): Result<SignedInUser> {
+        check(BuildConfig.DEBUG) { "Dev login is available in debug builds only." }
         val trimmedEmail = emailInput.trim()
         if (trimmedEmail.isEmpty() || passwordInput.isEmpty()) {
             return Result.failure(IllegalArgumentException("Please enter both your email and password."))
@@ -143,7 +166,7 @@ object DummyAuthRepository {
                 val isOrgOrTicketing = session.user.role == "organizer" ||
                     session.user.role == "ticketing" ||
                     session.user.role == "admin"
-                val userAccount = DummyUserAccount(
+                val userAccount = SignedInUser(
                     username = session.user.name,
                     email = session.user.email,
                     password = passwordInput,
@@ -166,7 +189,7 @@ object DummyAuthRepository {
         )
     }
 
-    fun signIn(emailInput: String, passwordInput: String): Result<DummyUserAccount> {
+    fun signIn(emailInput: String, passwordInput: String): Result<SignedInUser> {
         val trimmedEmail = emailInput.trim()
         if (trimmedEmail.isEmpty() || passwordInput.isEmpty()) {
             return Result.failure(IllegalArgumentException("Please enter both your email and password."))
@@ -186,46 +209,49 @@ object DummyAuthRepository {
         }
     }
 
-    suspend fun signInWithGoogleRemoteOrLocal(): DummyUserAccount {
-        val remote = SeoRouteApiClient.devLogin(
-            email = demoAccount.email,
-            name = demoAccount.username,
-            role = "attendee"
-        )
-        return remote.fold(
-            onSuccess = { session ->
-                val acc = DummyUserAccount(
-                    username = session.user.name,
-                    email = session.user.email,
-                    password = "",
-                    isOrganizer = session.user.role == "organizer",
-                    userId = session.user.id,
-                    organizerId = session.user.organizerId
-                )
-                currentUser.value = acc
-                SampleEvents.syncFromBackend()
-                acc
-            },
-            onFailure = { signInWithGoogle() }
-        )
-    }
-
-    fun signInWithGoogle(): DummyUserAccount {
-        val googleUser = DummyUserAccount(
-            username = "GoogleExplorer",
-            email = "google.user@gmail.com",
-            password = "",
-            isOrganizer = false
-        )
-        currentUser.value = googleUser
-        return googleUser
+    suspend fun signInWithGoogle(context: Context): Result<SignedInUser> {
+        val firebase = FirebaseAuth.getInstance()
+        try {
+            val option = GetSignInWithGoogleOption.Builder(context.getString(R.string.default_web_client_id)).build()
+            val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
+            val credential = CredentialManager.create(context).getCredential(context, request).credential
+            check(credential is CustomCredential &&
+                credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+                "Google did not return a sign-in credential."
+            }
+            val googleToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
+            val user = firebase.signInWithCredential(GoogleAuthProvider.getCredential(googleToken, null))
+                .await().user ?: error("Firebase sign-in returned no user.")
+            val token = user.getIdToken(false).await().token ?: error("Could not get a Firebase ID token.")
+            val session = SeoRouteApiClient.firebaseSync(token).getOrThrow()
+            val account = SignedInUser(
+                username = session.user.name,
+                email = session.user.email,
+                password = "",
+                isOrganizer = session.user.role in setOf("organizer", "ticketing", "admin"),
+                role = session.user.role,
+                userId = session.user.id,
+                organizerId = session.user.organizerId
+            )
+            currentUser.value = account
+            SampleEvents.syncFromBackend()
+            if (account.isOrganizer) OrganizerRepository.syncFromBackend()
+            return Result.success(account)
+        } catch (cancelled: CancellationException) {
+            signOut()
+            throw cancelled
+        } catch (failure: Exception) {
+            signOut()
+            return Result.failure(failure)
+        }
     }
 
     suspend fun createAccountRemoteOrLocal(
         usernameInput: String,
         emailInput: String,
         passwordInput: String
-    ): Result<DummyUserAccount> {
+    ): Result<SignedInUser> {
+        check(BuildConfig.DEBUG) { "Dev account creation is available in debug builds only." }
         val localValidation = createAccount(usernameInput, emailInput, passwordInput)
         if (localValidation.isFailure) return localValidation
 
@@ -255,7 +281,7 @@ object DummyAuthRepository {
         usernameInput: String,
         emailInput: String,
         passwordInput: String
-    ): Result<DummyUserAccount> {
+    ): Result<SignedInUser> {
         val trimmedUsername = usernameInput.trim()
         val trimmedEmail = emailInput.trim()
 
@@ -272,7 +298,7 @@ object DummyAuthRepository {
             return Result.failure(IllegalArgumentException("An account with this email already exists."))
         }
 
-        val newUser = DummyUserAccount(
+        val newUser = SignedInUser(
             username = trimmedUsername,
             email = trimmedEmail,
             password = passwordInput,

@@ -211,18 +211,17 @@ fun CreateEditEventScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    // Delete Event Button (Figma node 129:1181)
-                    if (showDeleteAction) Box(
+                    if (showDeleteAction && !isNewEvent && initialEvent.status != OrganizerEventStatus.CANCELLED) Box(
                         modifier = Modifier
                             .size(50.dp)
                             .clip(RoundedCornerShape(20.dp))
                             .background(Color(0xFFFFF1F2))
-                            .clickable { onDeleteEvent(initialEvent.id) },
+                            .clickable(enabled = !saving) { onDeleteEvent(initialEvent.id) },
                         contentAlignment = Alignment.Center
                     ) {
                         Image(
                             painter = painterResource(id = R.drawable.ic_org_trash),
-                            contentDescription = "Delete Event",
+                            contentDescription = "Cancel event",
                             modifier = Modifier.size(22.dp)
                         )
                     }

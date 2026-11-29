@@ -35,7 +35,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.seoroute.R
-import com.example.seoroute.model.DummyAuthRepository
+import com.example.seoroute.model.AuthRepository
 import com.example.seoroute.model.EventTagStyle
 import com.example.seoroute.model.OrganizerEventItem
 import com.example.seoroute.model.OrganizerEventStatus
@@ -66,9 +66,7 @@ fun OrganizerDashboardScreen(
     onSignOutClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val eventsPreview = OrganizerRepository.allOrganizerEvents.take(2).ifEmpty {
-        OrganizerRepository.dashboardEvents
-    }
+    val eventsPreview = OrganizerRepository.allOrganizerEvents.take(2)
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -107,7 +105,7 @@ fun OrganizerDashboardScreen(
                         .clip(RoundedCornerShape(50))
                         .background(Color(0xFFFEECEB))
                         .clickable {
-                            DummyAuthRepository.signOut()
+                            AuthRepository.signOut()
                             onSignOutClick()
                         }
                         .padding(horizontal = 12.dp, vertical = 5.dp)
@@ -321,6 +319,9 @@ fun OrganizerViewEventsScreen(
             Column(
                 verticalArrangement = Arrangement.spacedBy(13.dp)
             ) {
+                if (events.isEmpty()) {
+                    Text("No events yet.", color = SeoTextSecondary)
+                }
                 events.forEach { event ->
                     OrganizerEventRowCard(
                         event = event,

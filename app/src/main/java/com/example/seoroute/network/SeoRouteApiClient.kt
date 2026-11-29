@@ -579,26 +579,31 @@ object SeoRouteApiClient {
 
     suspend fun fetchOrganizerEventAttendees(eventId: String): Result<List<ApiAttendeeRowDto>> = withContext(Dispatchers.IO) {
         runCatching {
-            val raw = unwrapResponse(
-                service.getOrganizerEventAttendees(eventId = eventId, page = 1, perPage = 50),
-                "/organizer/events/$eventId/attendees"
-            )
-            val root = JSONObject(raw)
-            val arr = root.optJSONArray("data") ?: JSONArray()
             val list = mutableListOf<ApiAttendeeRowDto>()
-            for (i in 0 until arr.length()) {
-                val obj = arr.getJSONObject(i)
-                list += ApiAttendeeRowDto(
-                    ticketId = obj.optString("ticket_id"),
-                    userId = obj.optString("user_id"),
-                    name = obj.optString("name", "Guest Attendee"),
-                    email = obj.optString("email", ""),
-                    status = obj.optString("status", "registered"),
-                    bookedAt = obj.optString("booked_at", ""),
-                    scannedAt = obj.optString("scanned_at").takeIf { it.isNotBlank() && it != "null" }
+            var page = 1
+            do {
+                val raw = unwrapResponse(
+                    service.getOrganizerEventAttendees(eventId = eventId, page = page, perPage = 50),
+                    "/organizer/events/$eventId/attendees"
                 )
-            }
-            list
+                val root = JSONObject(raw)
+                val arr = root.getJSONArray("data")
+                for (i in 0 until arr.length()) {
+                    val obj = arr.getJSONObject(i)
+                    list += ApiAttendeeRowDto(
+                        ticketId = obj.optString("ticket_id"),
+                        userId = obj.optString("user_id"),
+                        name = obj.optString("name", "Guest Attendee"),
+                        email = obj.optString("email", ""),
+                        status = obj.optString("status", "registered"),
+                        bookedAt = obj.optString("booked_at", ""),
+                        scannedAt = obj.optString("scanned_at").takeIf { it.isNotBlank() && it != "null" }
+                    )
+                }
+                val totalPages = root.optJSONObject("meta")?.optInt("total_pages", 1) ?: 1
+                page++
+            } while (page <= totalPages)
+            list.distinctBy { it.ticketId }
         }
     }
 

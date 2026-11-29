@@ -47,7 +47,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.seoroute.R
-import com.example.seoroute.model.DummyAuthRepository
+import com.example.seoroute.model.AuthRepository
 import com.example.seoroute.model.GateStaffMember
 import com.example.seoroute.model.OrganizerNavTab
 import com.example.seoroute.model.OrganizerRepository
@@ -78,7 +78,7 @@ fun OrganizerProfileStaffScreen(
 ) {
     val staffMembers = OrganizerRepository.gateStaffList
     val profile by OrganizerRepository.organizerProfile
-    val currentUser = DummyAuthRepository.currentUser.value
+    val currentUser = AuthRepository.currentUser.value
     var hotlineNumber by remember(profile.supportPhone) { mutableStateOf(profile.supportPhone) }
     var staffActionFeedback by remember { mutableStateOf<String?>(null) }
     var scannerStatusMessage by remember { mutableStateOf<String?>(null) }
@@ -158,8 +158,10 @@ fun OrganizerProfileStaffScreen(
     }
     var selectedScanEventIndex by remember { mutableStateOf(0) }
     val activeScanEvent = scannableEvents.getOrNull(selectedScanEventIndex) ?: scannableEvents.firstOrNull()
-    val stats = OrganizerRepository.activeEventStats.value
-    val manifest = OrganizerRepository.activeEventManifest
+    val hasCurrentAttendance = activeScanEvent != null &&
+        OrganizerRepository.attendanceEventId.value == activeScanEvent.id
+    val stats = OrganizerRepository.activeEventStats.value.takeIf { hasCurrentAttendance }
+    val manifest = if (hasCurrentAttendance) OrganizerRepository.activeEventManifest else emptyList()
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -674,7 +676,7 @@ fun OrganizerProfileStaffScreen(
                     .fillMaxWidth()
                     .height(48.dp)
                     .clickable {
-                        DummyAuthRepository.signOut()
+                        AuthRepository.signOut()
                         onSignOutClick()
                     },
                 shape = RoundedCornerShape(14.dp),

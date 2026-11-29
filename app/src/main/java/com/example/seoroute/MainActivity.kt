@@ -18,7 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import com.example.seoroute.model.AdminNavTab
-import com.example.seoroute.model.DummyAuthRepository
+import com.example.seoroute.model.AuthRepository
 import com.example.seoroute.model.EventDetailType
 import com.example.seoroute.model.NavTab
 import com.example.seoroute.model.OrganizerEventItem
@@ -153,10 +153,10 @@ fun SeoRouteApp(
         }
     }
 
-    val isTicketingStaffOnly = DummyAuthRepository.currentUser.value?.isTicketingStaffOnly == true
+    val isTicketingStaffOnly = AuthRepository.currentUser.value?.isTicketingStaffOnly == true
 
     val handleOrganizerNavTabSelected: (OrganizerNavTab) -> Unit = { tab ->
-        if (DummyAuthRepository.currentUser.value?.isTicketingStaffOnly == true) {
+        if (AuthRepository.currentUser.value?.isTicketingStaffOnly == true) {
             // Ticketing staff role can only access the Attendee check-in & Scanner flow
             currentDestination = SeoRouteDestination.AttendeeManagement(
                 eventTitle = OrganizerRepository.getCurrentAssignedEvent().title
@@ -301,6 +301,17 @@ fun SeoRouteApp(
 
         is SeoRouteDestination.CreateAccount -> {
             CreateAccountScreen(
+                onGoogleSignInSuccess = { user ->
+                    selectedNavTab = NavTab.DISCOVER
+                    currentDestination = when {
+                        user.isAdmin -> SeoRouteDestination.AdminOverview
+                        user.isTicketingStaffOnly -> SeoRouteDestination.AttendeeManagement(
+                            eventTitle = OrganizerRepository.getCurrentAssignedEvent().title
+                        )
+                        user.isOrganizer -> SeoRouteDestination.OrganizerDashboard
+                        else -> SeoRouteDestination.Discover
+                    }
+                },
                 onCreateAccountSuccess = {
                     selectedNavTab = NavTab.DISCOVER
                     currentDestination = SeoRouteDestination.Discover
@@ -585,14 +596,29 @@ fun SeoRouteApp(
                     }
                 },
                 onDeleteEvent = { eventId ->
-                    OrganizerRepository.deleteEvent(eventId)
-                    coroutineScope.launch {
-                        if (!eventId.startsWith("org_")) {
-                            SeoRouteApiClient.cancelOrganizerEvent(eventId)
-                            OrganizerRepository.syncFromBackend()
+                    if (!saving) {
+                        if (eventId.startsWith("org_")) {
+                            OrganizerRepository.deleteEvent(eventId)
+                            currentDestination = previousOrganizerDestination
+                        } else {
+                            saving = true
+                            saveError = null
+                            coroutineScope.launch {
+                                SeoRouteApiClient.cancelOrganizerEvent(eventId)
+                                    .onSuccess { cancelled ->
+                                        OrganizerRepository.saveOrUpdateEvent(cancelled)
+                                        if (currentDestination == destination) {
+                                            currentDestination = previousOrganizerDestination
+                                        }
+                                        OrganizerRepository.syncFromBackend()
+                                        SampleEvents.syncFromBackend()
+                                    }.onFailure {
+                                        saveError = it.message ?: "Could not cancel the event."
+                                    }
+                                saving = false
+                            }
                         }
                     }
-                    currentDestination = previousOrganizerDestination
                 },
                 showDeleteAction = !fromAdmin,
                 modifier = modifier
