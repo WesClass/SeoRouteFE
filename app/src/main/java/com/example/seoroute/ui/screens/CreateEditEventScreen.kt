@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -51,6 +52,7 @@ import com.example.seoroute.R
 import com.example.seoroute.model.OrganizerEventItem
 import com.example.seoroute.model.OrganizerEventStatus
 import com.example.seoroute.model.OrganizerRepository
+import com.example.seoroute.model.VibeCategory
 import com.example.seoroute.ui.theme.SeoSurface
 import java.time.LocalDate
 import java.time.LocalTime
@@ -131,7 +133,7 @@ fun CreateEditEventScreen(
     initialEvent: OrganizerEventItem = OrganizerRepository.createDefaultNewEvent(),
     onBackClick: () -> Unit,
     onSaveAndPublish: (OrganizerEventItem) -> Unit,
-    onDeleteEvent: (String) -> Unit,
+    onCancelEvent: (String, String) -> Unit,
     modifier: Modifier = Modifier,
     saving: Boolean = false,
     saveError: String? = null,
@@ -139,6 +141,7 @@ fun CreateEditEventScreen(
 ) {
     var title by remember(initialEvent.id) { mutableStateOf(initialEvent.title) }
     var shortSubtitle by remember(initialEvent.id) { mutableStateOf(initialEvent.shortSubtitle) }
+    var category by remember(initialEvent.id) { mutableStateOf(initialEvent.category) }
     val isNewEvent = initialEvent.id.startsWith("org_new_")
     var isDateRange by remember(initialEvent.id) { mutableStateOf(!isNewEvent && initialEvent.isDateRange) }
     var dateText by remember(initialEvent.id) {
@@ -153,6 +156,10 @@ fun CreateEditEventScreen(
     var admissionMode by remember(initialEvent.id) { mutableStateOf(initialEvent.admissionMode) }
     var capacityText by remember(initialEvent.id) { mutableStateOf(initialEvent.capacityLimit.toString()) }
     var eventStatus by remember(initialEvent.id) { mutableStateOf(initialEvent.status) }
+    var cancellationReason by remember(initialEvent.id) { mutableStateOf("") }
+    val isAlreadyCancelled = initialEvent.status == OrganizerEventStatus.CANCELLED
+    val isCancelling = !isNewEvent && !isAlreadyCancelled && eventStatus == OrganizerEventStatus.CANCELLED
+    val canSubmit = !saving && !isAlreadyCancelled && (!isCancelling || cancellationReason.isNotBlank())
     var coverPreviewRes by remember(initialEvent.id) { mutableStateOf(initialEvent.coverPreviewRes) }
 
     Scaffold(
@@ -198,11 +205,23 @@ fun CreateEditEventScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(SeoSurface.copy(alpha = 0.96f))
+                    .imePadding()
                     .navigationBarsPadding()
             ) {
                 HorizontalDivider(thickness = 1.dp, color = SlateBorder)
                 if (saveError != null) {
                     Text(saveError, color = Color(0xFFB91C1C), modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+                }
+                if (isCancelling) {
+                    androidx.compose.material3.OutlinedTextField(
+                        value = cancellationReason,
+                        onValueChange = { cancellationReason = it },
+                        label = { Text("Reason for cancellation") },
+                        enabled = !saving,
+                        minLines = 2,
+                        maxLines = 3,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)
+                    )
                 }
                 Row(
                     modifier = Modifier
@@ -211,12 +230,12 @@ fun CreateEditEventScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    if (showDeleteAction && !isNewEvent && initialEvent.status != OrganizerEventStatus.CANCELLED) Box(
+                    if (showDeleteAction && !isNewEvent && !isAlreadyCancelled && !isCancelling) Box(
                         modifier = Modifier
                             .size(50.dp)
                             .clip(RoundedCornerShape(20.dp))
                             .background(Color(0xFFFFF1F2))
-                            .clickable(enabled = !saving) { onDeleteEvent(initialEvent.id) },
+                            .clickable(enabled = !saving) { eventStatus = OrganizerEventStatus.CANCELLED },
                         contentAlignment = Alignment.Center
                     ) {
                         Image(
@@ -232,14 +251,19 @@ fun CreateEditEventScreen(
                             .weight(1f)
                             .height(50.dp)
                             .clip(RoundedCornerShape(20.dp))
-                            .background(OrganizerBrandPurple)
-                            .clickable(enabled = !saving) {
+                            .background(if (canSubmit) OrganizerBrandPurple else SlateCaption)
+                            .clickable(enabled = canSubmit) {
+                                if (isCancelling) {
+                                    onCancelEvent(initialEvent.id, cancellationReason.trim())
+                                    return@clickable
+                                }
                                 val parsedCap = capacityText.toIntOrNull() ?: initialEvent.capacityLimit
                                 val shortDate = dateText.substringBefore(",").trim().ifEmpty { initialEvent.dateLabel }
                                 onSaveAndPublish(
                                     initialEvent.copy(
                                         title = title.ifBlank { "Untitled Event" },
                                         shortSubtitle = shortSubtitle,
+                                        category = category,
                                         dateLabel = shortDate,
                                         dateRangeText = dateText,
                                         isDateRange = isDateRange,
@@ -257,7 +281,13 @@ fun CreateEditEventScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = if (saving) "Saving…" else "Save & Publish Event",
+                            text = when {
+                                isAlreadyCancelled -> "Event cancelled"
+                                saving && isCancelling -> "Cancelling…"
+                                saving -> "Saving…"
+                                isCancelling -> "Confirm cancellation"
+                                else -> "Save & Publish Event"
+                            },
                             color = SeoSurface,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Medium,
@@ -353,6 +383,28 @@ fun CreateEditEventScreen(
                     textSizeSp = 12,
                     textColor = SlateMutedText
                 )
+            }
+
+            EditorSectionCard {
+                EditorSectionLabel(text = "CATEGORY")
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    VibeCategory.entries.forEach { option ->
+                        EditorPillOption(
+                            text = option.label,
+                            selected = category == option.label,
+                            onClick = { category = option.label },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                if (VibeCategory.entries.none { it.label == category }) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text("Current category: $category", color = SlateCaption, fontSize = 12.sp)
+                }
             }
 
             // 3. DATE & SCHEDULE Section (Figma node 126:950)
@@ -615,7 +667,8 @@ fun CreateEditEventScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    OrganizerEventStatus.entries.forEach { statusOption ->
+                    val statusOptions = OrganizerEventStatus.entries.filter { !isNewEvent || it != OrganizerEventStatus.CANCELLED }
+                    statusOptions.forEach { statusOption ->
                         val isSelected = eventStatus == statusOption
                         val bg = if (isSelected) Color(0x80EEF2FF) else SlateBg
                         val borderMod = if (isSelected) {
@@ -629,7 +682,7 @@ fun CreateEditEventScreen(
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(bg)
                                 .then(borderMod)
-                                .clickable { eventStatus = statusOption }
+                                .clickable(enabled = !saving && !isAlreadyCancelled) { eventStatus = statusOption }
                                 .padding(vertical = 10.dp),
                             contentAlignment = Alignment.Center
                         ) {

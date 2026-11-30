@@ -1,10 +1,13 @@
 package com.example.seoroute
 
+import android.Manifest
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
@@ -13,9 +16,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.tooling.preview.Preview
 import com.example.seoroute.model.AdminNavTab
 import com.example.seoroute.model.AuthRepository
@@ -27,6 +32,7 @@ import com.example.seoroute.model.OrganizerRepository
 import com.example.seoroute.model.SampleEvents
 import com.example.seoroute.model.SeoEvent
 import com.example.seoroute.model.VibeCategory
+import com.example.seoroute.network.PushNotifications
 import com.example.seoroute.network.SeoRouteApiClient
 import kotlinx.coroutines.launch
 import com.example.seoroute.ui.screens.AdminConsoleScreen
@@ -100,6 +106,7 @@ sealed interface SeoRouteDestination {
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        PushNotifications.createChannel(this)
         enableEdgeToEdge()
         setContent {
             SeoRouteTheme {
@@ -110,6 +117,11 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (AuthRepository.currentUser.value != null) PushNotifications.register(this)
     }
 }
 
@@ -136,6 +148,22 @@ fun SeoRouteApp(
     var selectedVibe by remember { mutableStateOf(VibeCategory.MUSIC) }
     val coroutineScope = rememberCoroutineScope()
     val appContext = LocalContext.current.applicationContext
+    val isPreview = LocalInspectionMode.current
+    val signedInUser = AuthRepository.currentUser.value
+    var requestedNotifications by rememberSaveable { mutableStateOf(false) }
+    val requestNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted && AuthRepository.currentUser.value != null) PushNotifications.register(appContext)
+    }
+    LaunchedEffect(signedInUser, isPreview) {
+        if (!isPreview && signedInUser != null && !SeoRouteApiClient.accessToken.isNullOrBlank()) {
+            if (PushNotifications.hasPermission(appContext)) {
+                PushNotifications.register(appContext)
+            } else if (!requestedNotifications) {
+                requestedNotifications = true
+                requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
 
     // Initialize DataStore token persistence & fetch live public events from BuildConfig.BASE_URL on startup
     LaunchedEffect(Unit) {
@@ -595,7 +623,7 @@ fun SeoRouteApp(
                         else -> Unit
                     }
                 },
-                onDeleteEvent = { eventId ->
+                onCancelEvent = { eventId, reason ->
                     if (!saving) {
                         if (eventId.startsWith("org_")) {
                             OrganizerRepository.deleteEvent(eventId)
@@ -603,14 +631,21 @@ fun SeoRouteApp(
                         } else {
                             saving = true
                             saveError = null
+                            val account = AuthRepository.currentUser.value
+                            val session = SeoRouteApiClient.accessToken
                             coroutineScope.launch {
-                                SeoRouteApiClient.cancelOrganizerEvent(eventId)
+                                SeoRouteApiClient.cancelOrganizerEvent(eventId, reason)
                                     .onSuccess { cancelled ->
-                                        OrganizerRepository.saveOrUpdateEvent(cancelled)
+                                        if (AuthRepository.currentUser.value !== account ||
+                                            SeoRouteApiClient.accessToken != session
+                                        ) return@onSuccess
+                                        if (!fromAdmin && cancelled.organizerId == account?.organizerId) {
+                                            OrganizerRepository.saveOrUpdateEvent(cancelled)
+                                        }
                                         if (currentDestination == destination) {
                                             currentDestination = previousOrganizerDestination
                                         }
-                                        OrganizerRepository.syncFromBackend()
+                                        if (!fromAdmin) OrganizerRepository.syncFromBackend()
                                         SampleEvents.syncFromBackend()
                                     }.onFailure {
                                         saveError = it.message ?: "Could not cancel the event."
@@ -947,7 +982,7 @@ fun PreviewCreateEditEvent() {
         CreateEditEventScreen(
             onBackClick = {},
             onSaveAndPublish = {},
-            onDeleteEvent = {}
+            onCancelEvent = { _, _ -> }
         )
     }
 }

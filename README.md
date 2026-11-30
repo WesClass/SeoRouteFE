@@ -6,10 +6,10 @@ SeoRoute is an Android app for discovering events in Seoul, reserving tickets, a
 
 | Role | Implemented in the frontend | In progress |
 | --- | --- | --- |
-| **Attendee** | Event discovery and details, saved interests, free reservations, simulated paid bookings, My Tickets, and an in-app notification inbox. Booking confirmation shows success after the backend responds. The digital ticket screen renders a rotating QR from backend ticket data. | End-to-end QR check-in needs device verification. Event maps are illustrative, and some screens retain sample data when backend data is unavailable. |
-| **Organizer** | Event listing, creation and editing, native date and time pickers, and an API-backed cancellation action. The People screen requests event attendees and check-in stats. The Profile screen loads gate staff, grants ticketing access to an existing account by email, and removes access after backend confirmation. | The Overview reservation total is hardcoded. Full organizer profile editing is unfinished. Gate staff access is removed manually according to the available backend endpoint. |
+| **Attendee** | Event discovery and details, saved interests, free reservations, simulated paid bookings, My Tickets, and an in-app notification inbox. Booking confirmation shows success after the backend responds. The digital ticket screen renders a rotating QR from backend ticket data. Revised event views to include weather status card on outdoor events. | End-to-end QR check-in needs device verification. Event maps are illustrative and need integration with map API such as KakaoMap or Google Maps Compose Library, and some screens retain sample data when backend data is unavailable. Need verification for push notification for changes in the saved events (e.g. event cancelled).|
+| **Organizer** | Event listing, creation and editing, native date and time pickers, and an API-backed cancellation action. The People screen requests event attendees and check-in stats. The Profile screen loads gate staff, grants ticketing access to an existing account by email, and removes access after backend confirmation. Slightly revised the Create Screen Page to include tags, and a reason field before cancelling event. | The Overview reservation total is hardcoded. Full organizer profile editing is unfinished. Gate staff access is removed manually according to the available backend endpoint. |
 | **Ticketing** | Event selection, ticket manifests, stats, and online check-in. The scanner uses CameraX and bundled ML Kit to read attendee QR codes and submit them for backend validation. | End-to-end testing on a device and offline scan sync are pending. |
-| **Admin** | Overview requests platform stats. The Console loads events across organizers and opens the selected event for editing. The Agencies screen can create an agency through the API. | Verify the stats field mapping against the deployed response. The Agencies list still mixes seeded and API data, and edit/remove are session-local. Admin event creation and persistent agency edits/removals require backend support. |
+| **Admin** | Overview requests platform stats. The Console loads events across organizers and opens the selected event for editing. The Agencies screen can create an agency through the API, assign an existing registered email to an agency, or unbind them. Added weather refresh option to queue weather status in next 48 hours. | Verify the stats field mapping against the deployed response. The Agencies list still mixes seeded and API data, and edit/remove are session-local. Admin event creation and persistent agency edits/removals require backend support. |
 
 ## To-dos
 - [x] Wire Google sign-in to Firebase and exchange the Firebase ID token through `/auth/sync`.
@@ -26,7 +26,7 @@ SeoRoute is an Android app for discovering events in Seoul, reserving tickets, a
 - **Android UI** — Kotlin, Jetpack Compose, and Material 3. Minimum SDK 34, compile and target SDK 37.
 - **Networking and sessions** — Retrofit, OkHttp, Kotlin coroutines, JSON mapping, and AndroidX DataStore for the backend session.
 - **Ticket QR** - ZXing Core for encoding, HMAC-SHA256 for rotating ticket tokens, and CameraX with bundled ML Kit Barcode Scanning for decoding.
-- **Firebase** - Google sign-in uses Android Credential Manager and Firebase Authentication. Cloud Messaging dependencies are configured, and push notifications are pending.
+- **Firebase** - Google sign-in uses Android Credential Manager and Firebase Authentication. Firebase Cloud Messaging is wired up for event updates, with device testing pending.
 - **Build** — Gradle Kotlin DSL, the Gradle wrapper, and a version catalog.
 
 ## Project structure
@@ -58,11 +58,27 @@ SeoRoute/
 
 ## API integration
 
+Outdoor event details show the last weather check, rain risk, and any available rain probability or precipitation from `GET /events/{id}/weather`. Admin Overview can queue a refresh through `POST /admin/sync/weather` for eligible outdoor events in the next 48 hours. The API's `202 Accepted` confirms that the refresh was queued. Weather details show the updated values once the job finishes and the data is fetched again.
+
 The configured API base URL is [`https://api.smbgarasibmw.my.id/api/v1/`](https://api.smbgarasibmw.my.id/api/v1/), set in [`app/build.gradle.kts`](app/build.gradle.kts). [`SeoRouteRetrofitService.kt`](app/src/main/java/com/example/seoroute/network/SeoRouteRetrofitService.kt) declares the routes, and [`SeoRouteApiClient.kt`](app/src/main/java/com/example/seoroute/network/SeoRouteApiClient.kt) attaches the backend bearer token and maps responses to app models.
 
 **Continue with Google** signs in with Firebase and sends the Firebase ID token to `/auth/sync`. The app stores the SeoRoute session and uses the role returned by the backend. Google sign-in errors appear on the sign-in screen.
 
 Debug builds also show a separate **Dev sign-in** option for QA. It uses `/auth/dev` when available and can fall back to a local demo account. Endpoint payloads and server behavior are documented in the backend repository.
+
+### Push notification QA
+
+The Android app uses `POST /me/device-tokens` to register its FCM token after sign-in and permission approval, and to update it when Firebase rotates it. It uses `DELETE /me/device-tokens` on sign-out. The backend sends event alerts through FCM.
+
+Use a physical device with Google Play services or a Google Play-enabled emulator, the team's Firebase configuration, and a backend-connected attendee account. Use a separate organizer session to cancel a test event the attendee booked.
+
+- [ ] Allow notifications. With SeoRoute in the background, verify that a cancellation produces a system notification and an entry in the attendee's inbox. Tap the alert and confirm it opens the app.
+- [ ] Repeat with a different event while SeoRoute is open. Confirm that an alert appears in the notification shade.
+- [ ] Deny notifications and repeat the cancellation. Verify that the update still appears in the inbox when refreshed.
+- [ ] Sign out while online and immediately sign in as a different attendee on the same device. Verify that each account receives alerts only while it is the active account, and that the previous account's alerts are cleared from the shade.
+- [ ] Reinstall the app, sign in, and allow notifications again. Verify that a new cancellation still reaches the device after registration.
+
+If the inbox updates but push is missing, ask the backend team to verify that `/ready` reports `fcm_configured: true` and to check the FCM send logs for the test event.
 
 ## Run locally
 

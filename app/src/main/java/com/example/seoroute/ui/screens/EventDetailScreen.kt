@@ -25,7 +25,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -44,6 +47,8 @@ import com.example.seoroute.R
 import com.example.seoroute.model.EventDetailType
 import com.example.seoroute.model.SampleEvents
 import com.example.seoroute.model.SeoEvent
+import com.example.seoroute.network.ApiEventWeatherDto
+import com.example.seoroute.network.SeoRouteApiClient
 import com.example.seoroute.ui.components.EventBadgePill
 import com.example.seoroute.ui.components.IllustrativeLocationMap
 import com.example.seoroute.ui.components.OrganizerSummaryCard
@@ -53,6 +58,8 @@ import com.example.seoroute.ui.theme.SeoPrimary
 import com.example.seoroute.ui.theme.SeoSurface
 import com.example.seoroute.ui.theme.SeoTextPrimary
 import com.example.seoroute.ui.theme.SeoTextSecondary
+import java.text.NumberFormat
+import java.time.format.DateTimeFormatter
 
 // Public Event Detail
 @Composable
@@ -303,6 +310,11 @@ fun EventDetailScreen(
 
                         Spacer(modifier = Modifier.height(28.dp))
 
+                        if (event.isOutdoor) {
+                            EventWeatherSection(event.id)
+                            Spacer(modifier = Modifier.height(24.dp))
+                        }
+
                         // Location section
                         Text(
                             text = "Location",
@@ -331,6 +343,54 @@ fun EventDetailScreen(
 
                         Spacer(modifier = Modifier.height(12.dp))
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EventWeatherSection(eventId: String) {
+    val isPreview = LocalInspectionMode.current
+    var weather by remember(eventId) { mutableStateOf<ApiEventWeatherDto?>(null) }
+    var loading by remember(eventId) { mutableStateOf(!isPreview) }
+    var retry by remember(eventId) { mutableStateOf(0) }
+    LaunchedEffect(eventId, retry, isPreview) {
+        if (!isPreview) {
+            loading = true
+            weather = SeoRouteApiClient.fetchEventWeather(eventId).getOrNull()
+            loading = false
+        }
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = SeoFilterChipBg
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Event weather", color = SeoTextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            val forecast = weather
+            val checkedAt = forecast?.checkedAt
+            when {
+                loading -> Text("Loading weather…", color = SeoTextSecondary)
+                forecast == null || checkedAt == null -> {
+                    Text("Weather unavailable", color = SeoTextSecondary)
+                    if (!isPreview) TextButton(onClick = { retry++ }) { Text("Retry") }
+                }
+                else -> {
+                    val numbers = NumberFormat.getNumberInstance()
+                    if (forecast.rainRisk == true) {
+                        Text("Rain risk", color = Color(0xFF92400E), fontWeight = FontWeight.SemiBold)
+                    }
+                    forecast.rainProbability?.let {
+                        Text("Chance of rain ${numbers.format(it)}%", color = SeoTextSecondary)
+                    }
+                    forecast.precipitationMm?.let {
+                        Text("Precipitation ${numbers.format(it)} mm", color = SeoTextSecondary)
+                    }
+                    val checkedLabel = checkedAt.format(DateTimeFormatter.ofPattern("MMM d, HH:mm"))
+                    Text("Last checked $checkedLabel KST", color = SeoTextSecondary, fontSize = 12.sp)
                 }
             }
         }

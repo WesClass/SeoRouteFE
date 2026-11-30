@@ -89,6 +89,13 @@ data class ApiQrPayloadDto(
     val expiresAt: String
 )
 
+data class ApiEventWeatherDto(
+    val rainRisk: Boolean?,
+    val rainProbability: Double?,
+    val precipitationMm: Double?,
+    val checkedAt: ZonedDateTime?
+)
+
 data class ApiTicketingStatsDto(
     val eventId: String,
     val checkedIn: Int,
@@ -140,7 +147,7 @@ object SeoRouteApiClient {
         val builder = original.newBuilder()
             .header("Accept", "application/json")
         val token = accessToken
-        if (!token.isNullOrBlank()) {
+        if (original.header("Authorization") == null && !token.isNullOrBlank()) {
             builder.header("Authorization", "Bearer $token")
         }
         chain.proceed(builder.build())
@@ -177,9 +184,24 @@ object SeoRouteApiClient {
         }
     }
 
-    suspend fun clearStoredSession() {
-        accessToken = null
-        TokenDataStore.clearToken()
+    suspend fun clearStoredSession(expectedToken: String?) {
+        TokenDataStore.clearToken(expectedToken)
+    }
+
+    suspend fun registerDeviceToken(session: String, token: String): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val body = JSONObject().put("fcm_token", token).put("platform", "android")
+            unwrapResponse(service.registerDeviceToken("Bearer $session", body.toString().asJsonBody()), "/me/device-tokens")
+            Unit
+        }
+    }
+
+    suspend fun unregisterDeviceToken(session: String, token: String): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val body = JSONObject().put("fcm_token", token)
+            unwrapResponse(service.unregisterDeviceToken("Bearer $session", body.toString().asJsonBody()), "/me/device-tokens")
+            Unit
+        }
     }
 
     private fun String.asJsonBody(): RequestBody = this.toRequestBody(JSON_MEDIA_TYPE)
@@ -299,6 +321,19 @@ object SeoRouteApiClient {
     // -------------------------------------------------------------------------
     // 3. Interests & Bookings (/events/{id}/interest, /events/{id}/book, /me/tickets, /me/interests)
     // -------------------------------------------------------------------------
+
+    suspend fun fetchEventWeather(eventId: String): Result<ApiEventWeatherDto> = withContext(Dispatchers.IO) {
+        runCatching {
+            val raw = unwrapResponse(service.getEventWeather(eventId), "/events/$eventId/weather")
+            val weather = JSONObject(raw)
+            ApiEventWeatherDto(
+                rainRisk = weather.opt("rain_risk") as? Boolean,
+                rainProbability = weather.optDouble("rain_probability").takeIf { it.isFinite() },
+                precipitationMm = weather.optDouble("precipitation_mm").takeIf { it.isFinite() },
+                checkedAt = parseSeoulZdt(weather.optString("weather_checked_at"))
+            )
+        }
+    }
 
     suspend fun addInterest(eventId: String): Result<Int> = withContext(Dispatchers.IO) {
         runCatching {
@@ -493,7 +528,7 @@ object SeoRouteApiClient {
             val body = JSONObject().apply {
                 put("title", item.title)
                 put("description", item.shortSubtitle.ifBlank { "Created from SeoRoute Organizer Studio" })
-                put("category", "Festival")
+                put("category", item.category)
                 putEventSchedule(item)
                 val venue = item.venueName.trim()
                 require(venue.isNotEmpty()) { "Enter a venue name." }
@@ -521,12 +556,11 @@ object SeoRouteApiClient {
 
     suspend fun updateOrganizerEvent(item: OrganizerEventItem): Result<OrganizerEventItem> = withContext(Dispatchers.IO) {
         runCatching {
-            if (item.status == OrganizerEventStatus.CANCELLED) {
-                return@runCatching cancelOrganizerEvent(item.id, "Cancelled by organizer").getOrThrow()
-            }
+            require(item.status != OrganizerEventStatus.CANCELLED) { "Use the cancellation action and provide a reason." }
             val body = JSONObject().apply {
                 put("title", item.title)
                 put("description", item.shortSubtitle)
+                put("category", item.category)
                 put("venue_name", item.venueName)
                 put("is_outdoor", item.isOutdoor)
                 putEventSchedule(item)
@@ -565,10 +599,12 @@ object SeoRouteApiClient {
 
     suspend fun cancelOrganizerEvent(
         eventId: String,
-        reason: String = "Cancelled via Organizer Studio"
+        reason: String
     ): Result<OrganizerEventItem> = withContext(Dispatchers.IO) {
         runCatching {
-            val body = JSONObject().put("reason", reason).toString()
+            val trimmedReason = reason.trim()
+            require(trimmedReason.isNotEmpty()) { "Enter a reason for cancellation." }
+            val body = JSONObject().put("reason", trimmedReason).toString()
             val raw = unwrapResponse(
                 service.cancelOrganizerEvent(eventId, body.asJsonBody()),
                 "/organizer/events/$eventId/cancel"
@@ -745,6 +781,14 @@ object SeoRouteApiClient {
         runCatching { JSONObject(unwrapResponse(service.getAdminStats(), "/admin/stats")) }
     }
 
+    suspend fun queueAdminWeatherRefresh(): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val response = service.syncAdminWeather()
+            unwrapResponse(response, "/admin/sync/weather")
+            check(response.code() == 202) { "The server did not confirm that the weather refresh was queued." }
+        }
+    }
+
     suspend fun fetchAdminOrganizers(): Result<List<ApiOrganizerProfileDto>> = withContext(Dispatchers.IO) {
         runCatching {
             val raw = unwrapResponse(service.getAdminOrganizers(), "/admin/organizers")
@@ -754,6 +798,40 @@ object SeoRouteApiClient {
                 list += parseOrganizerProfile(arr.getJSONObject(i))
             }
             list
+        }
+    }
+
+    suspend fun fetchAdminUsers(
+        role: String? = null,
+        organizerId: String? = null
+    ): Result<List<ApiUserDto>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val raw = unwrapResponse(service.getAdminUsers(role, organizerId), "/admin/users")
+            val users = if (raw.trimStart().startsWith("[")) JSONArray(raw)
+            else JSONObject(raw).getJSONArray("data")
+            List(users.length()) { index -> parseUser(users.getJSONObject(index)) }
+        }
+    }
+
+    suspend fun assignOrganizerUser(userId: String, organizerId: String): Result<Unit> =
+        updateUserRole(userId, "organizer", organizerId)
+
+    suspend fun removeOrganizerAccess(userId: String): Result<Unit> =
+        updateUserRole(userId, "attendee", null)
+
+    private suspend fun updateUserRole(
+        userId: String,
+        role: String,
+        organizerId: String?
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val path = "/admin/users/$userId/role"
+            val body = JSONObject()
+                .put("role", role)
+                .put("organizer_id", organizerId ?: JSONObject.NULL)
+                .toString().asJsonBody()
+            unwrapResponse(service.updateAdminUserRole(userId, body), path)
+            Unit
         }
     }
 
@@ -783,22 +861,24 @@ object SeoRouteApiClient {
     // -------------------------------------------------------------------------
 
     private fun parseSessionResponse(json: JSONObject): ApiSessionResponse {
-        val userObj = json.getJSONObject("user")
         return ApiSessionResponse(
             accessToken = json.getString("access_token"),
             tokenType = json.optString("token_type", "Bearer"),
             expiresIn = json.optLong("expires_in", 86400L),
-            user = ApiUserDto(
-                id = userObj.optString("id"),
-                email = userObj.optString("email"),
-                name = userObj.optString("name"),
-                photoUrl = userObj.optString("photo_url").takeIf { it.isNotBlank() && it != "null" },
-                role = userObj.optString("role", "attendee"),
-                organizerId = userObj.optString("organizer_id").takeIf { it.isNotBlank() && it != "null" },
-                isActive = userObj.optBoolean("is_active", true)
-            )
+            user = parseUser(json.getJSONObject("user"))
         )
     }
+
+    private fun parseUser(userObj: JSONObject): ApiUserDto =
+        ApiUserDto(
+            id = userObj.optString("id"),
+            email = userObj.optString("email"),
+            name = userObj.optString("name"),
+            photoUrl = userObj.optString("photo_url").takeIf { it.isNotBlank() && it != "null" },
+            role = userObj.optString("role", "attendee"),
+            organizerId = userObj.optString("organizer_id").takeIf { it.isNotBlank() && it != "null" },
+            isActive = userObj.optBoolean("is_active", true)
+        )
 
     private fun parseOrganizerProfile(json: JSONObject): ApiOrganizerProfileDto {
         return ApiOrganizerProfileDto(
@@ -1011,7 +1091,9 @@ object SeoRouteApiClient {
             bookedCount = booked,
             capacityLimit = capacity,
             status = orgStatus,
-            thumbnailRes = pickDrawableForEvent(title, categoryStr, isOutdoor)
+            thumbnailRes = pickDrawableForEvent(title, categoryStr, isOutdoor),
+            category = categoryStr,
+            organizerId = obj.optString("organizer_id").takeIf { it.isNotBlank() && it != "null" }
         )
     }
 

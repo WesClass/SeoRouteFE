@@ -24,10 +24,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,6 +59,7 @@ import com.example.seoroute.model.AuthRepository
 import com.example.seoroute.model.OrganizerEventItem
 import com.example.seoroute.model.OrganizerEventStatus
 import com.example.seoroute.model.OrganizerRepository
+import com.example.seoroute.network.ApiUserDto
 import com.example.seoroute.network.SeoRouteApiClient
 import com.example.seoroute.ui.components.AdminBottomNavBar
 import com.example.seoroute.ui.theme.SeoBackground
@@ -93,6 +97,10 @@ fun AdminOverviewScreen(
     var stats by remember { mutableStateOf<org.json.JSONObject?>(null) }
     var statsError by remember { mutableStateOf(false) }
     var statsRequest by remember { mutableStateOf(0) }
+    var requestingWeatherRefresh by remember { mutableStateOf(false) }
+    var weatherRefreshMessage by remember { mutableStateOf<String?>(null) }
+    var weatherRefreshFailed by remember { mutableStateOf(false) }
+    val coroutineScope = rememberCoroutineScope()
     LaunchedEffect(statsRequest) {
         statsError = false
         SeoRouteApiClient.fetchAdminStats()
@@ -335,6 +343,43 @@ fun AdminOverviewScreen(
                 }
             }
 
+            Spacer(modifier = Modifier.height(26.dp))
+
+            OutlinedButton(
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !requestingWeatherRefresh,
+                onClick = {
+                    if (!requestingWeatherRefresh) {
+                        requestingWeatherRefresh = true
+                        weatherRefreshMessage = null
+                        coroutineScope.launch {
+                            try {
+                                SeoRouteApiClient.queueAdminWeatherRefresh()
+                                    .onSuccess {
+                                        weatherRefreshFailed = false
+                                        weatherRefreshMessage = "Weather refresh queued for outdoor events in the next 48 hours."
+                                    }
+                                    .onFailure {
+                                        weatherRefreshFailed = true
+                                        weatherRefreshMessage = it.message ?: "Could not queue the weather refresh."
+                                    }
+                            } finally {
+                                requestingWeatherRefresh = false
+                            }
+                        }
+                    }
+                }
+            ) {
+                Text(if (requestingWeatherRefresh) "Queuing refresh…" else "Refresh weather data")
+            }
+            weatherRefreshMessage?.let {
+                Text(
+                    text = it,
+                    color = if (weatherRefreshFailed) Color(0xFFB91C1C) else AdminSlateText,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(top = 6.dp)
+                )
+            }
             Spacer(modifier = Modifier.height(26.dp))
 
             // System Activity Feed (Figma nodes 2125:363, 2125:354, 2125:340, 2125:326)
@@ -872,6 +917,24 @@ fun AdminManageOrganizersScreen(
     var newAgencyPhone by remember { mutableStateOf("") }
     var creatingAgency by remember { mutableStateOf(false) }
     var statusBanner by remember { mutableStateOf<String?>(null) }
+    var assignmentAgency by remember { mutableStateOf<AdminAgencyItem?>(null) }
+    var removingAccess by remember { mutableStateOf(false) }
+    val isAdmin = AuthRepository.currentUser.value?.isAdmin == true
+    assignmentAgency?.let { agency ->
+        OrganizerAccessDialog(
+            agency = agency,
+            removingAccess = removingAccess,
+            onDismiss = { assignmentAgency = null },
+            onSaved = { email ->
+                statusBanner = if (removingAccess) {
+                    "Organizer access removed for $email. Ask them to sign in again."
+                } else {
+                    "$email can sign in as an organizer for ${agency.name}."
+                }
+                assignmentAgency = null
+            }
+        )
+    }
     val coroutineScope = rememberCoroutineScope()
     val agencies = OrganizerRepository.adminAgenciesList
     val scrollState = rememberScrollState()
@@ -915,7 +978,7 @@ fun AdminManageOrganizersScreen(
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "Create and manage event organizer accounts",
+                text = "Create and manage event agencies",
                 color = AdminSlateText,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
@@ -984,60 +1047,28 @@ fun AdminManageOrganizersScreen(
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold
                         )
-                        BasicTextField(
+                        AgencyFormField(
                             value = newAgencyName,
                             onValueChange = { newAgencyName = it },
-                            singleLine = true,
-                            textStyle = TextStyle(color = AdminNavyDark, fontSize = 13.sp),
-                            decorationBox = { inner ->
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(AdminBg)
-                                        .padding(horizontal = 12.dp, vertical = 10.dp)
-                                ) {
-                                    if (newAgencyName.isEmpty()) {
-                                        Text("Agency name (e.g. Gangnam Arts Center)", color = AdminSlateMuted, fontSize = 13.sp)
-                                    }
-                                    inner()
-                                }
-                            }
+                            label = "Agency name"
                         )
-                        BasicTextField(
+                        AgencyFormField(
                             value = newAgencyEmail,
                             onValueChange = { newAgencyEmail = it },
-                            singleLine = true,
-                            textStyle = TextStyle(color = AdminNavyDark, fontSize = 13.sp),
-                            decorationBox = { inner ->
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(AdminBg)
-                                        .padding(horizontal = 12.dp, vertical = 10.dp)
-                                ) {
-                                    if (newAgencyEmail.isEmpty()) {
-                                        Text("Support email (e.g. contact@gangnamarts.kr)", color = AdminSlateMuted, fontSize = 13.sp)
-                                    }
-                                    inner()
-                                }
-                            }
+                            label = "Support email",
+                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Email
                         )
                         if (editingAgencyId == null) {
-                            androidx.compose.material3.OutlinedTextField(
+                            AgencyFormField(
                                 value = newAgencyCert,
                                 onValueChange = { newAgencyCert = it },
-                                label = { Text("Certification number") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
+                                label = "Certification number"
                             )
-                            androidx.compose.material3.OutlinedTextField(
+                            AgencyFormField(
                                 value = newAgencyPhone,
                                 onValueChange = { newAgencyPhone = it },
-                                label = { Text("Support phone") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
+                                label = "Support phone",
+                                keyboardType = androidx.compose.ui.text.input.KeyboardType.Phone
                             )
                         }
                         Row(
@@ -1114,26 +1145,28 @@ fun AdminManageOrganizersScreen(
                                                 return@launch
                                             }
                                             agencies.removeAll { it.id == created.id }
-                                            agencies.add(
-                                                0,
-                                                AdminAgencyItem(
-                                                    id = created.id,
-                                                    monogram = monogram,
-                                                    name = created.name,
-                                                    supportEmail = created.supportEmail,
-                                                    activeEventsCount = 0,
-                                                    avatarBgColor = Color(0xFFEEF2FF),
-                                                    avatarBorderColor = Color(0xFFE0E7FF),
-                                                    avatarTextColor = Color(0xFF4F46E5),
-                                                    badgeBgColor = Color(0xFFECFDF5),
-                                                    badgeBorderColor = Color(0xFFD1FAE5),
-                                                    badgeTextColor = Color(0xFF047857)
-                                                )
+                                            val newAgency = AdminAgencyItem(
+                                                id = created.id,
+                                                monogram = monogram,
+                                                name = created.name,
+                                                supportEmail = created.supportEmail,
+                                                activeEventsCount = 0,
+                                                avatarBgColor = Color(0xFFEEF2FF),
+                                                avatarBorderColor = Color(0xFFE0E7FF),
+                                                avatarTextColor = Color(0xFF4F46E5),
+                                                badgeBgColor = Color(0xFFECFDF5),
+                                                badgeBorderColor = Color(0xFFD1FAE5),
+                                                badgeTextColor = Color(0xFF047857)
                                             )
+                                            agencies.add(0, newAgency)
                                             newAgencyName = ""
                                             newAgencyEmail = ""
                                             showAddModal = false
                                             statusBanner = "Created organizer '$savedName'"
+                                            if (isAdmin && created.id.isNotBlank()) {
+                                                removingAccess = false
+                                                assignmentAgency = newAgency
+                                            }
                                         }
                                     }
                                     .padding(horizontal = 14.dp, vertical = 7.dp)
@@ -1222,8 +1255,21 @@ fun AdminManageOrganizersScreen(
             // Agency Cards List (Figma nodes 2125:222, 2125:242, 2125:262)
             Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 filteredAgencies.forEach { agency ->
+                    val canManageAccess = isAdmin && agency.id.isNotBlank() && !agency.id.startsWith("agency_")
                     AdminAgencyCard(
                         agency = agency,
+                        onAssignClick = if (canManageAccess) {
+                            {
+                                removingAccess = false
+                                assignmentAgency = agency
+                            }
+                        } else null,
+                        onRemoveAccessClick = if (canManageAccess) {
+                            {
+                                removingAccess = true
+                                assignmentAgency = agency
+                            }
+                        } else null,
                         onEditClick = {
                             if (creatingAgency) return@AdminAgencyCard
                             editingAgencyId = agency.id
@@ -1247,8 +1293,139 @@ fun AdminManageOrganizersScreen(
 }
 
 @Composable
+private fun OrganizerAccessDialog(
+    agency: AdminAgencyItem,
+    removingAccess: Boolean,
+    onDismiss: () -> Unit,
+    onSaved: (String) -> Unit
+) {
+    var email by remember(agency.id) { mutableStateOf("") }
+    var selectedUser by remember(agency.id) { mutableStateOf<ApiUserDto?>(null) }
+    var pending by remember(agency.id) { mutableStateOf(false) }
+    var error by remember(agency.id) { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val user = selectedUser
+
+    AlertDialog(
+        onDismissRequest = { if (!pending) onDismiss() },
+        title = { Text(if (removingAccess) "Remove organizer access" else "Assign organizer") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    if (removingAccess) "Enter the sign-in email of an organizer for ${agency.name}."
+                    else "Enter the Google sign-in email for someone who has already signed in to SeoRoute."
+                )
+                AgencyFormField(
+                    value = email,
+                    onValueChange = {
+                        if (!pending) {
+                            email = it
+                            selectedUser = null
+                            error = null
+                        }
+                    },
+                    label = "Google sign-in email",
+                    keyboardType = androidx.compose.ui.text.input.KeyboardType.Email
+                )
+                if (user != null) {
+                    val account = "${user.name.ifBlank { user.email }} (${user.email})"
+                    if (removingAccess) {
+                        Text("Remove $account from ${agency.name}? Their role will change to attendee.")
+                    } else {
+                        Text("Assign $account to ${agency.name}?")
+                        Text("Current role: ${user.role}. This assignment sets their role to organizer.")
+                    }
+                }
+                error?.let { Text(it, color = Color(0xFFB91C1C)) }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !pending && android.util.Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches(),
+                onClick = {
+                    pending = true
+                    error = null
+                    val lookupEmail = email.trim()
+                    scope.launch {
+                        try {
+                            if (user == null) {
+                                val usersResult = if (removingAccess) {
+                                    SeoRouteApiClient.fetchAdminUsers(role = "organizer", organizerId = agency.id)
+                                } else SeoRouteApiClient.fetchAdminUsers()
+                                usersResult.onSuccess { users ->
+                                    val match = users.firstOrNull { it.email.equals(lookupEmail, ignoreCase = true) }
+                                    when {
+                                        removingAccess && (match == null || match.role != "organizer" ||
+                                            match.organizerId != agency.id) ->
+                                            error = "No organizer with that email was found for this agency."
+                                        match == null -> error = "No match among the latest 200 users. Check the email and ask them to sign in first."
+                                        match.id.isBlank() || (!removingAccess && !match.isActive) -> error = "This account is unavailable."
+                                        match.role.equals("admin", ignoreCase = true) -> error = "Platform admin accounts cannot be assigned here."
+                                        else -> selectedUser = match
+                                    }
+                                }.onFailure { error = it.message ?: "Could not look up the account." }
+                            } else {
+                                val result = if (removingAccess) {
+                                    val current = SeoRouteApiClient.fetchAdminUsers(role = "organizer", organizerId = agency.id)
+                                        .getOrElse {
+                                            error = it.message ?: "Could not verify current organizer access."
+                                            return@launch
+                                        }
+                                    if (current.none { it.id == user.id && it.role == "organizer" && it.organizerId == agency.id }) {
+                                        selectedUser = null
+                                        error = "This account is no longer an organizer for this agency."
+                                        return@launch
+                                    }
+                                    SeoRouteApiClient.removeOrganizerAccess(user.id)
+                                } else {
+                                    SeoRouteApiClient.assignOrganizerUser(user.id, agency.id)
+                                }
+                                result.onSuccess { onSaved(user.email) }
+                                    .onFailure { error = it.message ?: "Could not update organizer access." }
+                            }
+                        } finally {
+                            pending = false
+                        }
+                    }
+                }
+            ) {
+                Text(when {
+                    pending -> "Working…"
+                    user == null -> "Find account"
+                    removingAccess -> "Remove access"
+                    else -> "Confirm assignment"
+                })
+            }
+        },
+        dismissButton = {
+            TextButton(enabled = !pending, onClick = onDismiss) { Text("Close") }
+        }
+    )
+}
+
+@Composable
+private fun AgencyFormField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    keyboardType: androidx.compose.ui.text.input.KeyboardType = androidx.compose.ui.text.input.KeyboardType.Text
+) {
+    androidx.compose.material3.OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label) },
+        singleLine = true,
+        shape = RoundedCornerShape(10.dp),
+        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = keyboardType),
+        modifier = Modifier.fillMaxWidth()
+    )
+}
+
+@Composable
 private fun AdminAgencyCard(
     agency: AdminAgencyItem,
+    onAssignClick: (() -> Unit)?,
+    onRemoveAccessClick: (() -> Unit)?,
     onEditClick: () -> Unit,
     onDeleteClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -1337,7 +1514,14 @@ private fun AdminAgencyCard(
                 Spacer(modifier = Modifier.height(16.dp))
             }
 
-            // Bottom right Actions: Edit (indigo) & Delete (rose)
+            if (onAssignClick != null && onRemoveAccessClick != null) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = onAssignClick) { Text("Assign organizer") }
+                    TextButton(onClick = onRemoveAccessClick) { Text("Remove access") }
+                }
+            }
+
+            // Agency card actions
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
@@ -1355,7 +1539,7 @@ private fun AdminAgencyCard(
                 )
                 Spacer(modifier = Modifier.width(16.dp))
                 Text(
-                    text = "Delete",
+                    text = "Hide agency",
                     color = Color(0xFFF43F5E),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,

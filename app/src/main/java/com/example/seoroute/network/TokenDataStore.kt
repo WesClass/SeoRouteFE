@@ -47,9 +47,10 @@ object TokenDataStore {
         return ctx.authDataStore.data.map { prefs -> prefs[KEY_ACCESS_TOKEN] }.first()
     }
 
-    suspend fun clearToken() {
+    suspend fun clearToken(expectedToken: String?) {
         val ctx = appContext ?: return
         ctx.authDataStore.edit { prefs ->
+            if (prefs[KEY_ACCESS_TOKEN] != expectedToken) return@edit
             prefs.remove(KEY_ACCESS_TOKEN)
             prefs.remove(KEY_USER_EMAIL)
             prefs.remove(KEY_USER_NAME)

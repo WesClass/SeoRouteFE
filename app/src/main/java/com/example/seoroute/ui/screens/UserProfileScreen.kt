@@ -202,7 +202,7 @@ fun UserProfileScreen(
             Row(
                 modifier = Modifier
                     .clickable {
-                        AuthRepository.currentUser.value = null
+                        AuthRepository.signOut()
                         onSignOutClick()
                     }
                     .padding(vertical = 8.dp, horizontal = 2.dp),

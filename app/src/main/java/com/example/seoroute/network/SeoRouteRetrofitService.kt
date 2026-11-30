@@ -5,6 +5,8 @@ import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
+import retrofit2.http.HTTP
+import retrofit2.http.Header
 import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.PUT
@@ -36,6 +38,9 @@ interface SeoRouteRetrofitService {
     @GET("events/{id}")
     suspend fun getEventById(@Path("id") eventId: String): Response<String>
 
+    @GET("events/{id}/weather")
+    suspend fun getEventWeather(@Path("id") eventId: String): Response<String>
+
     @POST("events/{id}/interest")
     suspend fun addInterest(@Path("id") eventId: String, @Body body: RequestBody): Response<String>
 
@@ -56,6 +61,18 @@ interface SeoRouteRetrofitService {
 
     @GET("me/tickets/{id}/qr")
     suspend fun getTicketQr(@Path("id") ticketId: String): Response<String>
+
+    @POST("me/device-tokens")
+    suspend fun registerDeviceToken(
+        @Header("Authorization") authorization: String,
+        @Body body: RequestBody
+    ): Response<String>
+
+    @HTTP(method = "DELETE", path = "me/device-tokens", hasBody = true)
+    suspend fun unregisterDeviceToken(
+        @Header("Authorization") authorization: String,
+        @Body body: RequestBody
+    ): Response<String>
 
     @GET("me/notifications")
     suspend fun getNotifications(@Query("limit") limit: Int = 50): Response<String>
@@ -118,6 +135,18 @@ interface SeoRouteRetrofitService {
     @POST("admin/organizers")
     suspend fun createAdminOrganizer(@Body body: RequestBody): Response<String>
 
+    @GET("admin/users")
+    suspend fun getAdminUsers(
+        @Query("role") role: String? = null,
+        @Query("organizer_id") organizerId: String? = null
+    ): Response<String>
+
+    @PATCH("admin/users/{id}/role")
+    suspend fun updateAdminUserRole(@Path("id") userId: String, @Body body: RequestBody): Response<String>
+
     @GET("admin/stats")
     suspend fun getAdminStats(): Response<String>
+
+    @POST("admin/sync/weather")
+    suspend fun syncAdminWeather(): Response<String>
 }

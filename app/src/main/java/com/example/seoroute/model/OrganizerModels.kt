@@ -87,7 +87,9 @@ data class OrganizerEventItem(
     val capacityLimit: Int,
     val status: OrganizerEventStatus,
     @DrawableRes val thumbnailRes: Int,
-    @DrawableRes val coverPreviewRes: Int = R.drawable.org_cover_preview
+    @DrawableRes val coverPreviewRes: Int = R.drawable.org_cover_preview,
+    val category: String = VibeCategory.FESTIVAL.label,
+    val organizerId: String? = null
 ) {
     val summaryMetaText: String
         get() = "$dateLabel · $bookedCount/$capacityLimit booked"
@@ -365,12 +367,37 @@ object OrganizerRepository {
         )
     )
 
+    fun clearAccountData() {
+        allOrganizerEvents.clear()
+        ticketingEvents.clear()
+        gateStaffList.clear()
+        organizerProfile.value = ApiOrganizerProfileDto("", "Organizer", "", "", "", false)
+        selectedTicketingEventIndex.value = 0
+        attendanceRequest++
+        attendanceEventId.value = null
+        attendanceLoading.value = false
+        attendanceError.value = null
+        activeEventStats.value = null
+        activeEventManifest.clear()
+        attendeesList.clear()
+        lastScannedAttendee.value = AttendeeCheckInItem("", "Guest", false)
+    }
+
     suspend fun syncFromBackend() {
+        val account = AuthRepository.currentUser.value ?: return
+        val session = SeoRouteApiClient.accessToken?.takeIf { it.isNotBlank() } ?: return
+        fun isCurrentSession() =
+            AuthRepository.currentUser.value === account && SeoRouteApiClient.accessToken == session
+
         SeoRouteApiClient.fetchAdminOrganizers().onSuccess { orgs ->
+            if (!isCurrentSession()) return
             if (orgs.isNotEmpty()) {
                 allOrganizersList.clear()
                 allOrganizersList.addAll(orgs)
                 orgs.forEachIndexed { idx, dto ->
+                    adminAgenciesList.removeAll {
+                        it.id.startsWith("agency_") && it.name.equals(dto.name, ignoreCase = true)
+                    }
                     if (adminAgenciesList.none { it.name.equals(dto.name, ignoreCase = true) || it.id == dto.id }) {
                         val monogram = dto.name.split(" ")
                             .filter { it.isNotBlank() }
@@ -396,24 +423,30 @@ object OrganizerRepository {
                 }
             }
         }
-        if (!SeoRouteApiClient.accessToken.isNullOrBlank()) {
+        if (isCurrentSession()) {
             SeoRouteApiClient.fetchOrganizerProfile().onSuccess { profile ->
+                if (!isCurrentSession()) return
                 organizerProfile.value = profile
             }
             SeoRouteApiClient.fetchOrganizerEvents(allPages = true).onSuccess { events ->
+                if (!isCurrentSession()) return
+                val visibleEvents = if (account.isAdmin) events else {
+                    val organizerId = account.organizerId
+                    events.filter { organizerId != null && it.organizerId == organizerId }
+                }
                 allOrganizerEvents.clear()
-                allOrganizerEvents.addAll(events)
+                allOrganizerEvents.addAll(visibleEvents)
             }
             // Both `organizer` and `ticketing` roles can call `/api/v1/ticketing/events`
             SeoRouteApiClient.fetchTicketingEvents().onSuccess { tEvents ->
+                if (!isCurrentSession()) return
                 ticketingEvents.clear()
                 ticketingEvents.addAll(tEvents)
             }
             SeoRouteApiClient.fetchOrganizerStaff().onSuccess { staff ->
-                if (staff.isNotEmpty()) {
-                    gateStaffList.clear()
-                    gateStaffList.addAll(staff)
-                }
+                if (!isCurrentSession()) return
+                gateStaffList.clear()
+                gateStaffList.addAll(staff)
             }
         }
     }

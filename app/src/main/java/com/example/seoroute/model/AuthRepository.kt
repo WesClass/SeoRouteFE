@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import com.example.seoroute.BuildConfig
 import com.example.seoroute.R
+import com.example.seoroute.network.PushNotifications
 import com.example.seoroute.network.SeoRouteApiClient
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -107,15 +108,22 @@ object AuthRepository {
 
     val currentUser = mutableStateOf<SignedInUser?>(null)
 
+    private fun setCurrentAccount(account: SignedInUser?) {
+        OrganizerRepository.clearAccountData()
+        SampleEvents.clearAccountData()
+        currentUser.value = account
+    }
+
     fun signOut() {
         val firebase = FirebaseAuth.getInstance()
         val wasFirebaseSession = firebase.currentUser != null
+        val session = SeoRouteApiClient.accessToken
         firebase.signOut()
-        currentUser.value = null
         SeoRouteApiClient.accessToken = null
-        SampleEvents.clearAccountData()
+        setCurrentAccount(null)
+        PushNotifications.signOut(FirebaseApp.getInstance().applicationContext, session)
         CoroutineScope(Dispatchers.IO).launch {
-            SeoRouteApiClient.clearStoredSession()
+            SeoRouteApiClient.clearStoredSession(session)
             if (wasFirebaseSession) {
                 runCatching {
                     CredentialManager.create(FirebaseApp.getInstance().applicationContext)
@@ -176,7 +184,7 @@ object AuthRepository {
                     userId = session.user.id,
                     organizerId = session.user.organizerId
                 )
-                currentUser.value = userAccount
+                setCurrentAccount(userAccount)
                 SampleEvents.syncFromBackend()
                 if (userAccount.isOrganizer) {
                     OrganizerRepository.syncFromBackend()
@@ -199,7 +207,7 @@ object AuthRepository {
             it.email.equals(trimmedEmail, ignoreCase = true) && it.password == passwordInput
         }
         return if (matchedUser != null) {
-            currentUser.value = matchedUser
+            setCurrentAccount(matchedUser)
             Result.success(matchedUser)
         } else {
             Result.failure(
@@ -234,7 +242,7 @@ object AuthRepository {
                 userId = session.user.id,
                 organizerId = session.user.organizerId
             )
-            currentUser.value = account
+            setCurrentAccount(account)
             SampleEvents.syncFromBackend()
             if (account.isOrganizer) OrganizerRepository.syncFromBackend()
             return Result.success(account)
@@ -268,7 +276,7 @@ object AuthRepository {
                 organizerId = session.user.organizerId,
                 isOrganizer = session.user.role == "organizer"
             )
-            currentUser.value = synced
+            setCurrentAccount(synced)
             SampleEvents.syncFromBackend()
             if (synced.isOrganizer) {
                 OrganizerRepository.syncFromBackend()
@@ -306,7 +314,7 @@ object AuthRepository {
             isOrganizer = trimmedEmail.contains("organizer", ignoreCase = true)
         )
         registeredUsers.add(newUser)
-        currentUser.value = newUser
+        setCurrentAccount(newUser)
         return Result.success(newUser)
     }
 
