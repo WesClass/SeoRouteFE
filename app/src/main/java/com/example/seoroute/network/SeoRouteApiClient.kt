@@ -89,6 +89,8 @@ data class ApiQrPayloadDto(
     val expiresAt: String
 )
 
+data class PublicEventPage(val events: List<SeoEvent>, val total: Int, val totalPages: Int)
+
 data class ApiEventWeatherDto(
     val rainRisk: Boolean?,
     val rainProbability: Double?,
@@ -286,8 +288,9 @@ object SeoRouteApiClient {
         isOutdoor: Boolean? = null,
         sort: String = "soonest",
         page: Int = 1,
-        perPage: Int = 30
-    ): Result<List<SeoEvent>> = withContext(Dispatchers.IO) {
+        perPage: Int = 30,
+        to: String? = null
+    ): Result<PublicEventPage> = withContext(Dispatchers.IO) {
         runCatching {
             val raw = unwrapResponse(
                 service.getPublicEvents(
@@ -297,17 +300,19 @@ object SeoRouteApiClient {
                     isOutdoor = isOutdoor,
                     sort = sort,
                     page = page,
-                    perPage = perPage
+                    perPage = perPage,
+                    to = to
                 ),
                 "/events"
             )
             val root = JSONObject(raw)
-            val dataArray = root.optJSONArray("data") ?: JSONArray()
+            val dataArray = root.getJSONArray("data")
             val list = mutableListOf<SeoEvent>()
             for (i in 0 until dataArray.length()) {
                 list += parseEventToSeoEvent(dataArray.getJSONObject(i))
             }
-            list
+            val meta = root.getJSONObject("meta")
+            PublicEventPage(list, meta.getInt("total"), meta.getInt("total_pages"))
         }
     }
 

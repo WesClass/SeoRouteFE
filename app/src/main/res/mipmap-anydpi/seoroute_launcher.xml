@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/seoroute_icon_background" />
+    <foreground android:drawable="@drawable/seoroute_launcher_logo" />
+    <inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/seoroute_logo"
+    android:insetLeft="2%"
+    android:insetTop="9.16%"
+    android:insetRight="2%"
+    android:insetBottom="9.16%" />
+</adaptive-icon>

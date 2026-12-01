@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -569,7 +571,7 @@ fun CheckInScannerScreen(
                 Spacer(modifier = Modifier.height(16.dp))
 
                 Text(
-                    text = "Point the camera at the guest QR code.",
+                    text = "Align the guest’s QR code inside the frame.",
                     color = Color(0xFFD1D1E7),
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Normal,
@@ -591,7 +593,7 @@ fun CheckInScannerScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(425.dp)
+                        .aspectRatio(0.92f)
                         .clip(RoundedCornerShape(24.dp))
                         .background(Color(0xFF3E456B)),
                     contentAlignment = Alignment.Center
@@ -652,7 +654,7 @@ fun CheckInScannerScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
                 // "Secure QR verification" pill card (Figma node 109:1354, 284x65dp centered)
                 Box(
@@ -661,7 +663,8 @@ fun CheckInScannerScreen(
                 ) {
                     Surface(
                         modifier = Modifier
-                            .width(284.dp)
+                            .widthIn(max = 284.dp)
+                            .fillMaxWidth()
                             .height(65.dp),
                         shape = RoundedCornerShape(16.dp),
                         color = Color(0xFF3E456B)

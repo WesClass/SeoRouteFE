@@ -24,7 +24,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,8 +42,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.seoroute.R
 import com.example.seoroute.model.NavTab
-import com.example.seoroute.model.SampleEvents
 import com.example.seoroute.model.SeoEvent
+import com.example.seoroute.model.VibeCategory
+import com.example.seoroute.network.SeoRouteApiClient
 import com.example.seoroute.ui.components.EventHorizontalCard
 import com.example.seoroute.ui.components.SelectableFilterPill
 import com.example.seoroute.ui.components.SeoRouteBottomNavBar
@@ -55,12 +58,15 @@ import com.example.seoroute.ui.theme.SeoPrimaryLight
 import com.example.seoroute.ui.theme.SeoSurface
 import com.example.seoroute.ui.theme.SeoTextPrimary
 import com.example.seoroute.ui.theme.SeoTextSecondary
+import java.time.LocalDate
+import java.time.ZoneId
+import kotlinx.coroutines.delay
 
 data class EventFilterState(
     val admissionType: String = "All events",
     val locationType: String = "Any",
-    val dateRange: String = "Choose a date range",
-    val category: String = "Music"
+    val daysAhead: Long? = null,
+    val category: String = "Any"
 )
 
 // Your Explore Events Page
@@ -73,27 +79,63 @@ fun ExploreEventsScreen(
     onBackClick: () -> Unit,
     onEventClick: (SeoEvent) -> Unit,
     modifier: Modifier = Modifier,
-    initialSelectedPills: Set<String> = if (showFilterOverlay) setOf("All") else setOf("All", "Music")
+    initialCategory: VibeCategory? = null
 ) {
     var searchQuery by remember { mutableStateOf("") }
-    var selectedQuickFilters by remember(showFilterOverlay) { mutableStateOf(initialSelectedPills) }
-    var filterState by remember { mutableStateOf(EventFilterState()) }
-
-    val quickFilterLabels = if (showFilterOverlay) {
-        listOf("All", "This week", "Free", "Outdoor")
-    } else {
-        listOf("All", "Music", "Free", "Outdoor")
+    val defaultFilters = EventFilterState()
+    val initialFilters = defaultFilters.copy(category = initialCategory?.label ?: defaultFilters.category)
+    var filters by remember(initialCategory) { mutableStateOf(initialFilters) }
+    var draftFilters by remember(initialCategory) { mutableStateOf(initialFilters) }
+    var newestFirst by remember { mutableStateOf(true) }
+    val query = searchQuery.trim().take(200)
+    val quickFilters = buildList {
+        add("All" to defaultFilters)
+        val visibleCategory = VibeCategory.entries.find { it.label == filters.category } ?: VibeCategory.MUSIC
+        add(visibleCategory.filterLabel to defaultFilters.copy(category = visibleCategory.label))
+        add("Free open" to defaultFilters.copy(admissionType = "Free open"))
+        add("Outdoor venues" to defaultFilters.copy(locationType = "Outdoor"))
     }
 
-    val displayedEvents = remember(searchQuery) {
-        if (searchQuery.isBlank()) {
-            SampleEvents.exploreEvents
-        } else {
-            SampleEvents.exploreEvents.filter {
-                it.title.contains(searchQuery, ignoreCase = true) ||
-                    it.shortDateLocation.contains(searchQuery, ignoreCase = true)
+    var page by remember(query, filters, newestFirst) { mutableStateOf(1) }
+    var retry by remember { mutableStateOf(0) }
+    var displayedEvents by remember(query, filters, newestFirst) { mutableStateOf(emptyList<SeoEvent>()) }
+    var total by remember(query, filters, newestFirst) { mutableStateOf<Int?>(null) }
+    var totalPages by remember(query, filters, newestFirst) { mutableStateOf(0) }
+    var isLoading by remember(query, filters, newestFirst) { mutableStateOf(true) }
+    var hasError by remember(query, filters, newestFirst) { mutableStateOf(false) }
+
+    LaunchedEffect(query, filters, newestFirst, page, retry) {
+        isLoading = true
+        hasError = false
+        if (query.isNotEmpty() && page == 1) delay(300)
+        SeoRouteApiClient.fetchPublicEvents(
+            query = query,
+            category = filters.category.takeUnless { it == "Any" },
+            accessType = when (filters.admissionType) {
+                "Free open" -> "free_open"
+                "Booking" -> "free_booking"
+                "Paid" -> "paid"
+                else -> null
+            },
+            isOutdoor = when (filters.locationType) {
+                "Outdoor" -> true
+                "Indoor" -> false
+                else -> null
+            },
+            sort = if (newestFirst) "newest" else "soonest",
+            page = page,
+            to = filters.daysAhead?.let {
+                LocalDate.now(ZoneId.of("Asia/Seoul")).plusDays(it - 1).toString()
             }
+        ).onSuccess { result ->
+            displayedEvents = if (page == 1) result.events else
+                (displayedEvents + result.events).distinctBy(SeoEvent::id)
+            total = result.total
+            totalPages = result.totalPages
+        }.onFailure {
+            hasError = true
         }
+        isLoading = false
     }
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -163,7 +205,10 @@ fun ExploreEventsScreen(
                     onQueryChange = { searchQuery = it },
                     placeholder = "Exhibitions, music, festivals...",
                     showFilterButton = true,
-                    onFilterClick = { onToggleFilterOverlay(true) }
+                    onFilterClick = {
+                        draftFilters = filters
+                        onToggleFilterOverlay(true)
+                    }
                 )
 
                 Spacer(modifier = Modifier.height(17.dp))
@@ -175,18 +220,12 @@ fun ExploreEventsScreen(
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    quickFilterLabels.forEach { label ->
-                        val isSelected = selectedQuickFilters.contains(label)
+                    quickFilters.forEach { (label, quickFilter) ->
+                        val isSelected = filters == quickFilter
                         SelectableFilterPill(
                             text = label,
                             selected = isSelected,
-                            onClick = {
-                                selectedQuickFilters = if (isSelected && selectedQuickFilters.size > 1) {
-                                    selectedQuickFilters - label
-                                } else {
-                                    selectedQuickFilters + label
-                                }
-                            },
+                            onClick = { filters = if (isSelected) defaultFilters else quickFilter },
                             unselectedBackgroundColor = SeoSurface,
                             height = 32.dp,
                             horizontalPadding = if (label == "All") 17.dp else 22.dp
@@ -196,24 +235,20 @@ fun ExploreEventsScreen(
 
                 Spacer(modifier = Modifier.height(22.dp))
 
-                // "124 events found" & "Newest" sort header
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "124 events found",
+                        text = total?.let { "$it events found" }.orEmpty(),
                         color = SeoTextSecondary,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Normal
                     )
-                    Text(
-                        text = "Newest",
-                        color = SeoPrimary,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                    TextButton(onClick = { newestFirst = !newestFirst }) {
+                        Text(if (newestFirst) "Newest" else "Soonest")
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(14.dp))
@@ -228,6 +263,19 @@ fun ExploreEventsScreen(
                             onClick = { onEventClick(event) }
                         )
                     }
+                    when {
+                        isLoading -> Text("Loading events…", color = SeoTextSecondary)
+                        hasError -> {
+                            Text("Couldn’t load events.", color = SeoTextSecondary)
+                            TextButton(onClick = { retry++ }) { Text("Retry") }
+                        }
+                        displayedEvents.isEmpty() -> Text("No matching events.", color = SeoTextSecondary)
+                        page < totalPages -> TextButton(onClick = {
+                            isLoading = true
+                            page++
+                        }) { Text("Load more") }
+                        else -> Unit
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(24.dp))
@@ -237,17 +285,13 @@ fun ExploreEventsScreen(
         // Event Filter Overlay
         if (showFilterOverlay) {
             EventFilterSheetOverlay(
-                filterState = filterState,
-                onFilterStateChange = { filterState = it },
-                onReset = {
-                    filterState = EventFilterState(
-                        admissionType = "All events",
-                        locationType = "Any",
-                        dateRange = "Choose a date range",
-                        category = "Music"
-                    )
+                filterState = draftFilters,
+                onFilterStateChange = { draftFilters = it },
+                onReset = { draftFilters = defaultFilters },
+                onApply = {
+                    filters = draftFilters
+                    onToggleFilterOverlay(false)
                 },
-                onApply = { onToggleFilterOverlay(false) },
                 onDismiss = { onToggleFilterOverlay(false) }
             )
         }
@@ -415,12 +459,12 @@ fun EventFilterSheetOverlay(
                             .clip(RoundedCornerShape(14.dp))
                             .background(SeoFilterChipBg)
                             .clickable {
-                                val nextDate = if (filterState.dateRange == "Choose a date range") {
-                                    "Nov 08 – Nov 20, 2026"
-                                } else {
-                                    "Choose a date range"
+                                val daysAhead = when (filterState.daysAhead) {
+                                    null -> 7L
+                                    7L -> 30L
+                                    else -> null
                                 }
-                                onFilterStateChange(filterState.copy(dateRange = nextDate))
+                                onFilterStateChange(filterState.copy(daysAhead = daysAhead))
                             }
                             .padding(horizontal = 18.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -432,7 +476,7 @@ fun EventFilterSheetOverlay(
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Text(
-                            text = filterState.dateRange,
+                            text = filterState.daysAhead?.let { "Next $it days" } ?: "Any date",
                             color = SeoTextSecondary,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Normal
@@ -455,7 +499,7 @@ fun EventFilterSheetOverlay(
                             .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        listOf("Music", "Arts", "Festival", "Outdoors").forEach { option ->
+                        (listOf("Any") + VibeCategory.entries.map { it.label }).forEach { option ->
                             SelectableFilterPill(
                                 text = option,
                                 selected = filterState.category == option,
@@ -472,7 +516,6 @@ fun EventFilterSheetOverlay(
                     Spacer(modifier = Modifier.height(24.dp))
                 }
 
-                // Bottom CTA Button: "Show 124 events"
                 Box(
                     modifier = Modifier
                         .padding(bottom = 32.dp, top = 8.dp)
@@ -484,7 +527,7 @@ fun EventFilterSheetOverlay(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Show 124 events",
+                        text = "Show events",
                         color = SeoSurface,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,

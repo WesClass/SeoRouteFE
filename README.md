@@ -11,6 +11,14 @@ SeoRoute is an Android app for discovering events in Seoul, reserving tickets, a
 | **Ticketing** | Event selection, ticket manifests, stats, and online check-in. The scanner uses CameraX and bundled ML Kit to read attendee QR codes and submit them for backend validation. | End-to-end testing on a device and offline scan sync are pending. |
 | **Admin** | Overview requests platform stats. The Console loads events across organizers and opens the selected event for editing. The Agencies screen can create an agency through the API, assign an existing registered email to an agency, or unbind them. Added weather refresh option to queue weather status in next 48 hours. | Verify the stats field mapping against the deployed response. The Agencies list still mixes seeded and API data, and edit/remove are session-local. Admin event creation and persistent agency edits/removals require backend support. |
 
+### Recent frontend updates
+
+- The Music, Arts, Festival, and Outdoors cards on Discover open Explore with the matching category selected.
+- Explore uses the backend for search, filters, sorting, pagination, and the matching event count. It shows empty and error states, with a retry action for failed requests.
+- The shared event card in Discover, Explore, and Saved leaves more space between the date and location line and the admission badge. Cards can grow when titles wrap.
+- The check-in camera has a centered QR guide with corner brackets and a dimmed surround. Check-in still uses CameraX, ML Kit, and backend validation.
+- The Android home-screen icon and launch splash use the original SeoRoute artwork, including the wordmark.
+
 ## To-dos
 - [x] Wire Google sign-in to Firebase and exchange the Firebase ID token through `/auth/sync`.
 - [x] Verify Google sign-in, role routing, and sign-out on a device. Firebase email/password sign-in and signup are pending.
@@ -20,6 +28,9 @@ SeoRoute is an Android app for discovering events in Seoul, reserving tickets, a
 - [x] Organizer events and People: Handle pagination and clear stale data when the API returns an empty list. Remove fake check-in totals. Make event cancellation reflect the backend response before updating the list.
 - [ ] Organizer Profile: Replace the placeholder edit action and hardcoded phone toggle with an actual profile form.
 - [ ] Admin Agencies and Overview: Show only backend agencies, remove fabricated active-event counts, and verify the stats fields against a real API response. Hide unsupported admin actions until the necessary routes are available.
+- [ ] Verify Explore with a real Seoul Open Data Plaza import. Confirm the event appears under **All** and under its matching category once the backend maps the imported category.
+- [ ] Check the launcher icon and cold-start splash on a device, and confirm the scanner guide is visible over the live camera preview.
+- [ ] Check if KakaoMaps or Google Maps Compose is available to use and then use it to display event map location, and parse their coordinates (such as longitude, latitude, venue, district, etc.)
 
 ## Tech stack
 
@@ -56,7 +67,9 @@ SeoRoute/
 └── README.md
 ```
 
-## API integration
+## API integration Notes
+
+Explore reads `GET /events` from the SeoRoute backend. The backend imports Seoul Open Data Plaza listings via the admin-only `POST /admin/sync/seoul` route and uses the server's `SEOUL_OPEN_API_KEY`. Check `GET /admin/sync-runs` after triggering an import. The museum listing used in testing was a seeded sample (`demo-seoul-0001`), so a live import still needs verification. The API matches categories exactly. The Arts filter sends `Art`, while the sample is stored as `Exhibition`.
 
 Outdoor event details show the last weather check, rain risk, and any available rain probability or precipitation from `GET /events/{id}/weather`. Admin Overview can queue a refresh through `POST /admin/sync/weather` for eligible outdoor events in the next 48 hours. The API's `202 Accepted` confirms that the refresh was queued. Weather details show the updated values once the job finishes and the data is fetched again.
 

@@ -32,7 +32,8 @@ interface SeoRouteRetrofitService {
         @Query("is_outdoor") isOutdoor: Boolean? = null,
         @Query("sort") sort: String = "soonest",
         @Query("page") page: Int = 1,
-        @Query("per_page") perPage: Int = 30
+        @Query("per_page") perPage: Int = 30,
+        @Query("to") to: String? = null
     ): Response<String>
 
     @GET("events/{id}")

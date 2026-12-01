@@ -350,7 +350,7 @@ object SampleEvents {
 
     suspend fun syncFromBackend() {
         val session = SeoRouteApiClient.accessToken
-        SeoRouteApiClient.fetchPublicEvents().onSuccess { remoteEvents ->
+        SeoRouteApiClient.fetchPublicEvents().onSuccess { (remoteEvents) ->
             if (remoteEvents.isNotEmpty()) {
                 exploreEvents.clear()
                 exploreEvents.addAll(remoteEvents)

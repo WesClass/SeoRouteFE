@@ -68,7 +68,10 @@ sealed interface SeoRouteDestination {
     data object ForgotPassword : SeoRouteDestination
     data object CreateAccount : SeoRouteDestination
     data object Discover : SeoRouteDestination
-    data class Explore(val showFilterModal: Boolean = false) : SeoRouteDestination
+    data class Explore(
+        val showFilterModal: Boolean = false,
+        val initialCategory: VibeCategory? = null
+    ) : SeoRouteDestination
     data class PublicEventDetail(val event: SeoEvent = SampleEvents.seoulCultureNight) : SeoRouteDestination
     data class ManagedEventDetail(val event: SeoEvent = SampleEvents.futureSeoulMeetup) : SeoRouteDestination
     data class ConfirmBooking(val event: SeoEvent = SampleEvents.futureSeoulMeetup) : SeoRouteDestination
@@ -231,7 +234,7 @@ fun SeoRouteApp(
             is SeoRouteDestination.CreateAccount -> SeoRouteDestination.SignIn
             is SeoRouteDestination.Explore -> {
                 if (dest.showFilterModal) {
-                    SeoRouteDestination.Explore(showFilterModal = false)
+                    dest.copy(showFilterModal = false)
                 } else {
                     SeoRouteDestination.Discover
                 }
@@ -357,6 +360,7 @@ fun SeoRouteApp(
                 selectedNavTab = selectedNavTab,
                 onVibeClick = { vibe ->
                     selectedVibe = vibe
+                    currentDestination = SeoRouteDestination.Explore(initialCategory = vibe)
                 },
                 onSearchClick = {
                     currentDestination = SeoRouteDestination.Explore(showFilterModal = false)
@@ -376,8 +380,9 @@ fun SeoRouteApp(
         is SeoRouteDestination.Explore -> {
             ExploreEventsScreen(
                 showFilterOverlay = destination.showFilterModal,
+                initialCategory = destination.initialCategory,
                 onToggleFilterOverlay = { show ->
-                    currentDestination = SeoRouteDestination.Explore(showFilterModal = show)
+                    currentDestination = destination.copy(showFilterModal = show)
                 },
                 selectedNavTab = selectedNavTab,
                 onNavTabSelected = handleBottomNavTabSelected,
