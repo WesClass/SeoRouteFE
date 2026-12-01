@@ -10,6 +10,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -19,6 +20,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -588,6 +591,15 @@ fun AdminConsoleScreen(
             .onFailure { eventsError = true }
     }
 
+    val visibleEvents = events.orEmpty().filter { event ->
+        when (selectedFilter) {
+            "Published" -> event.status == OrganizerEventStatus.PUBLISHED
+            "Postponed / Draft" -> event.status == OrganizerEventStatus.DRAFT
+            "Cancelled" -> event.status == OrganizerEventStatus.CANCELLED
+            else -> true
+        }
+    }
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = AdminBg,
@@ -598,137 +610,124 @@ fun AdminConsoleScreen(
             )
         }
     ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(innerPadding),
+            contentPadding = PaddingValues(start = 20.dp, top = 14.dp, end = 20.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // Title & Subtitle
-            Text(
-                text = "Admin Console",
-                color = Color(0xFF16192E),
-                fontSize = 24.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.6).sp,
-                lineHeight = 32.sp
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = "Manage events across organizers",
-                color = Color(0xFF687289),
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Normal,
-                lineHeight = 19.sp
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Primary "+ Create New Event" Button (Figma node 2125:7)
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp)
-                    .clickable { onCreateEventClick() },
-                shape = RoundedCornerShape(16.dp),
-                color = AdminPrimaryButton,
-                shadowElevation = 4.dp
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxSize(),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+            item {
+                Column {
+                    // Title & Subtitle
                     Text(
-                        text = "+",
-                        color = SeoSurface,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Medium
+                        text = "Admin Console",
+                        color = Color(0xFF16192E),
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.6).sp,
+                        lineHeight = 32.sp
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "Create New Event",
-                        color = SeoSurface,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold
+                        text = "Manage events across organizers",
+                        color = Color(0xFF687289),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Normal,
+                        lineHeight = 19.sp
                     )
-                }
-            }
 
-            Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
 
-            // Event Status Filter Pills (Figma node 2125:62)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                filterTabs.forEach { tab ->
-                    val isSelected = selectedFilter == tab
+                    // Primary "+ Create New Event" Button (Figma node 2125:7)
                     Surface(
                         modifier = Modifier
-                            .height(34.dp)
-                            .clickable { selectedFilter = tab },
-                        shape = RoundedCornerShape(50),
-                        color = if (isSelected) AdminPrimaryButton else SeoSurface,
-                        border = if (isSelected) null else BorderStroke(1.dp, AdminDividerColor)
+                            .fillMaxWidth()
+                            .height(50.dp)
+                            .clickable { onCreateEventClick() },
+                        shape = RoundedCornerShape(16.dp),
+                        color = AdminPrimaryButton,
+                        shadowElevation = 4.dp
                     ) {
-                        Box(
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                            contentAlignment = Alignment.Center
+                        Row(
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = tab,
-                                color = if (isSelected) SeoSurface else Color(0xFF687289),
-                                fontSize = 12.sp,
+                                text = "+",
+                                color = SeoSurface,
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Create New Event",
+                                color = SeoSurface,
+                                fontSize = 15.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
                     }
-                }
-            }
 
-            Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
 
-            val visibleEvents = events.orEmpty().filter { event ->
-                when (selectedFilter) {
-                    "Published" -> event.status == OrganizerEventStatus.PUBLISHED
-                    "Postponed / Draft" -> event.status == OrganizerEventStatus.DRAFT
-                    "Cancelled" -> event.status == OrganizerEventStatus.CANCELLED
-                    else -> true
-                }
-            }
-            when {
-                eventsError -> Text(
-                    "Could not load events. Tap to retry.",
-                    modifier = Modifier.clickable { eventsRequest++ },
-                    color = SeoPrimary
-                )
-                events == null -> Text("Loading events…", color = AdminSlateText)
-                visibleEvents.isEmpty() -> Text("No events found.", color = AdminSlateText)
-                else -> Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    visibleEvents.forEach { event ->
-                        AdminConsoleEventCard(
-                            title = event.title,
-                            dateVenue = listOf(event.dateRangeText, event.venueName).joinToString(" · "),
-                            thumbnailRes = event.thumbnailRes,
-                            tags = listOf(
-                                Triple(event.admissionMode, SeoPrimary, SeoPrimaryLight),
-                                Triple(if (event.isOutdoor) "Outdoor" else "Indoor", AdminSlateText, AdminDividerColor)
-                            ),
-                            capacityBadge = null,
-                            progressFraction = null,
-                            onEditClick = { onEditEventClick(event) }
-                        )
+                    // Event Status Filter Pills (Figma node 2125:62)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        filterTabs.forEach { tab ->
+                            val isSelected = selectedFilter == tab
+                            Surface(
+                                modifier = Modifier
+                                    .height(34.dp)
+                                    .clickable { selectedFilter = tab },
+                                shape = RoundedCornerShape(50),
+                                color = if (isSelected) AdminPrimaryButton else SeoSurface,
+                                border = if (isSelected) null else BorderStroke(1.dp, AdminDividerColor)
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = tab,
+                                        color = if (isSelected) SeoSurface else Color(0xFF687289),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
-
-            Spacer(modifier = Modifier.height(28.dp))
+            when {
+                eventsError -> item {
+                    Text(
+                        "Could not load events. Tap to retry.",
+                        modifier = Modifier.clickable { eventsRequest++ },
+                        color = SeoPrimary
+                    )
+                }
+                events == null -> item { Text("Loading events…", color = AdminSlateText) }
+                visibleEvents.isEmpty() -> item { Text("No events found.", color = AdminSlateText) }
+                else -> items(visibleEvents, key = { it.id }) { event ->
+                    AdminConsoleEventCard(
+                        title = event.title,
+                        dateVenue = listOf(event.dateRangeText, event.venueName).joinToString(" · "),
+                        thumbnailRes = event.thumbnailRes,
+                        tags = listOf(
+                            Triple(event.admissionMode, SeoPrimary, SeoPrimaryLight),
+                            Triple(if (event.isOutdoor) "Outdoor" else "Indoor", AdminSlateText, AdminDividerColor)
+                        ),
+                        capacityBadge = null,
+                        progressFraction = null,
+                        onEditClick = { onEditEventClick(event) }
+                    )
+                }
+            }
         }
     }
 }
