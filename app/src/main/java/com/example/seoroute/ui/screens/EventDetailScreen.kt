@@ -202,7 +202,7 @@ fun EventDetailScreen(
                         onClick = onBackClick
                     )
                     HeroActionIconButton(
-                        iconRes = R.drawable.ic_detail_heart,
+                        iconRes = if (isSaved) R.drawable.ic_detail_heart_filled else R.drawable.ic_detail_heart,
                         contentDescription = "Save event",
                         tint = if (isSaved) SeoPrimary else SeoTextPrimary,
                         onClick = toggleSave
