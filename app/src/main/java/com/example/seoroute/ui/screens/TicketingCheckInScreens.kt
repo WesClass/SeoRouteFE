@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -36,6 +37,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -155,43 +157,23 @@ fun AttendeeManagementScreen(
                     )
                 }
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+                if (isTicketingStaffOnly) {
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
-                            .background(SeoPrimaryLight)
-                            .clickable(enabled = eventId != null) { onOpenScannerClick(null) }
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .background(Color(0xFFFEECEB))
+                            .clickable {
+                                AuthRepository.signOut()
+                                onSignOutClick()
+                            }
+                            .padding(horizontal = 11.dp, vertical = 6.dp)
                     ) {
                         Text(
-                            text = "Scan QR",
-                            color = SeoPrimary,
+                            text = "Log out",
+                            color = Color(0xFFD92D20),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold
                         )
-                    }
-
-                    if (isTicketingStaffOnly) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(Color(0xFFFEECEB))
-                                .clickable {
-                                    AuthRepository.signOut()
-                                    onSignOutClick()
-                                }
-                                .padding(horizontal = 11.dp, vertical = 6.dp)
-                        ) {
-                            Text(
-                                text = "Log out",
-                                color = Color(0xFFD92D20),
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
                     }
                 }
             }
@@ -266,6 +248,15 @@ fun AttendeeManagementScreen(
                     }
                 }
             }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Primary action for the gate: open the QR scanner for the selected event
+            AuthPrimaryButton(
+                text = "Scan QR ticket",
+                onClick = { if (eventId != null) onOpenScannerClick(null) },
+                modifier = Modifier.alpha(if (eventId != null) 1f else 0.5f)
+            )
 
             Spacer(modifier = Modifier.height(14.dp))
 
@@ -539,169 +530,167 @@ fun CheckInScannerScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp),
-            verticalArrangement = Arrangement.SpaceBetween
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp)
         ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(18.dp))
 
-                // Top Header: White Back Arrow + "Scan tickets"
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.ic_header_back_white),
-                        contentDescription = "Back",
-                        modifier = Modifier
-                            .size(24.dp)
-                            .clickable { onBackClick() }
-                    )
-                    Spacer(modifier = Modifier.width(15.dp))
-                    Text(
-                        text = "Scan tickets",
-                        color = SeoSurface,
-                        fontSize = 23.sp,
-                        fontWeight = FontWeight.Bold,
-                        lineHeight = 28.sp
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                Text(
-                    text = "Align the guest’s QR code inside the frame.",
-                    color = Color(0xFFD1D1E7),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Normal,
-                    lineHeight = 16.sp
-                )
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                Text(
-                    text = "Scanning for: ${assignedEvent?.title ?: "No event selected"}",
-                    color = Color(0xFFC9C9F5),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    lineHeight = 15.sp
-                )
-
-                Spacer(modifier = Modifier.height(24.dp))
-
-                Box(
+            // Top Header: White Back Arrow + "Scan tickets"
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.ic_header_back_white),
+                    contentDescription = "Back",
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(0.92f)
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(Color(0xFF3E456B)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    val error = scanError
-                    when {
-                        !canScan || assignedEvent == null -> Text(
-                            "Sign in and select an event available for check-in.",
-                            modifier = Modifier.padding(20.dp),
-                            color = SeoSurface,
-                            textAlign = TextAlign.Center
-                        )
-                        isScanning -> Text("Validating ticket…", color = SeoSurface)
-                        error != null -> Column(
-                            modifier = Modifier.padding(20.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(error, color = SeoSurface, textAlign = TextAlign.Center)
-                            androidx.compose.material3.TextButton(onClick = { scanError = null }) {
-                                Text("Scan again", color = SeoSurface)
-                            }
+                        .size(24.dp)
+                        .clickable { onBackClick() }
+                )
+                Spacer(modifier = Modifier.width(15.dp))
+                Text(
+                    text = "Scan tickets",
+                    color = SeoSurface,
+                    fontSize = 23.sp,
+                    fontWeight = FontWeight.Bold,
+                    lineHeight = 28.sp
+                )
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Text(
+                text = "Align the guest’s QR code inside the frame.",
+                color = Color(0xFFD1D1E7),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Normal,
+                lineHeight = 16.sp
+            )
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Text(
+                text = "Scanning for: ${assignedEvent?.title ?: "No event selected"}",
+                color = Color(0xFFC9C9F5),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                lineHeight = 15.sp
+            )
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            // Camera fills whatever height is left, so the layout scales with the screen.
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(Color(0xFF3E456B)),
+                contentAlignment = Alignment.Center
+            ) {
+                val error = scanError
+                when {
+                    !canScan -> Text(
+                        "Sign in and select an event available for check-in.",
+                        modifier = Modifier.padding(20.dp),
+                        color = SeoSurface,
+                        textAlign = TextAlign.Center
+                    )
+                    isScanning -> Text("Validating ticket…", color = SeoSurface)
+                    error != null -> Column(
+                        modifier = Modifier.padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(error, color = SeoSurface, textAlign = TextAlign.Center)
+                        androidx.compose.material3.TextButton(onClick = { scanError = null }) {
+                            Text("Scan again", color = SeoSurface)
                         }
-                        else -> TicketQrCamera(
-                            modifier = Modifier.fillMaxSize(),
-                            onQrRead = { token ->
-                                if (!isScanning && scanError == null) {
-                                    isScanning = true
-                                    coroutineScope.launch {
-                                        SeoRouteApiClient.checkInTicketOnline(assignedEvent.id, token)
-                                            .onSuccess { scan ->
-                                                if (scan.result == "accepted") {
-                                                    val name = OrganizerRepository.attendeesList
-                                                        .firstOrNull { it.id == scan.ticketId }?.name
-                                                    OrganizerRepository.refreshTicketingManifestAndStats(assignedEvent.id)
-                                                    val attendee = OrganizerRepository.attendeesList
-                                                        .firstOrNull { it.id == scan.ticketId }
-                                                    onScanSuccess(attendee ?: AttendeeCheckInItem(
-                                                        id = scan.ticketId,
-                                                        name = name ?: "Guest",
-                                                        isCheckedIn = true
-                                                    ))
-                                                } else {
-                                                    scanError = when (scan.result) {
-                                                        "already_used", "duplicate" -> "This ticket has already been checked in."
-                                                        "expired" -> "This QR expired. Ask the guest to open their ticket again."
-                                                        "invalid" -> "This QR is invalid for the selected event."
-                                                        else -> "Check-in was not accepted."
-                                                    }
+                    }
+                    else -> TicketQrCamera(
+                        modifier = Modifier.fillMaxSize(),
+                        onQrRead = { token ->
+                            if (!isScanning && scanError == null) {
+                                isScanning = true
+                                coroutineScope.launch {
+                                    SeoRouteApiClient.checkInTicketOnline(assignedEvent.id, token)
+                                        .onSuccess { scan ->
+                                            if (scan.result == "accepted") {
+                                                // Show the result right away; the attendee list refreshes itself when reopened.
+                                                val name = OrganizerRepository.attendeesList
+                                                    .firstOrNull { it.id == scan.ticketId }?.name
+                                                onScanSuccess(AttendeeCheckInItem(
+                                                    id = scan.ticketId,
+                                                    name = name ?: "Guest",
+                                                    isCheckedIn = true
+                                                ))
+                                            } else {
+                                                scanError = when (scan.result) {
+                                                    "already_used", "duplicate" -> "This ticket has already been checked in."
+                                                    "expired" -> "This QR expired. Ask the guest to open their ticket again."
+                                                    "invalid" -> "This QR is invalid for the selected event."
+                                                    else -> "Check-in was not accepted."
                                                 }
-                                            }.onFailure {
-                                                scanError = "Could not validate the ticket. Check your connection and scan again."
                                             }
-                                        isScanning = false
-                                    }
+                                        }.onFailure {
+                                            scanError = "Could not validate the ticket. Check your connection and scan again."
+                                        }
+                                    isScanning = false
                                 }
                             }
-                        )
-                    }
+                        }
+                    )
                 }
+            }
 
-                Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
-                // "Secure QR verification" pill card (Figma node 109:1354, 284x65dp centered)
-                Box(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.Center
+            // "Secure QR verification" pill card (Figma node 109:1354, 284x65dp centered)
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                Surface(
+                    modifier = Modifier
+                        .widthIn(max = 284.dp)
+                        .fillMaxWidth()
+                        .height(65.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    color = Color(0xFF3E456B)
                 ) {
-                    Surface(
+                    Row(
                         modifier = Modifier
-                            .widthIn(max = 284.dp)
-                            .fillMaxWidth()
-                            .height(65.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        color = Color(0xFF3E456B)
+                            .fillMaxSize()
+                            .padding(horizontal = 22.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = 22.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.ic_shield_check_white),
-                                contentDescription = "Secure QR verification",
-                                modifier = Modifier.size(22.dp)
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_shield_check_white),
+                            contentDescription = "Secure QR verification",
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(modifier = Modifier.width(13.dp))
+                        Column {
+                            Text(
+                                text = "Secure QR verification",
+                                color = SeoSurface,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                lineHeight = 16.sp
                             )
-                            Spacer(modifier = Modifier.width(13.dp))
-                            Column {
-                                Text(
-                                    text = "Secure QR verification",
-                                    color = SeoSurface,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    lineHeight = 16.sp
-                                )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text = "Tickets are validated online",
-                                    color = Color(0xFFD1D1E7),
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Normal,
-                                    lineHeight = 13.sp
-                                )
-                            }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "Tickets are validated online",
+                                color = Color(0xFFD1D1E7),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Normal,
+                                lineHeight = 13.sp
+                            )
                         }
                     }
                 }
             }
+
+            Spacer(modifier = Modifier.height(24.dp))
         }
     }
 }

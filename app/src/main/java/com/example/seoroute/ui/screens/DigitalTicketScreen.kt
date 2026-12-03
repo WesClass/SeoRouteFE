@@ -58,6 +58,7 @@ import com.example.seoroute.ui.theme.SeoTextSecondary
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import kotlinx.coroutines.delay
+import kotlin.math.abs
 import kotlin.math.floor
 
 // Your Digital Ticket Page
@@ -91,13 +92,16 @@ fun DigitalTicketScreen(
             qrError = "The server returned invalid ticket QR data."
             return@LaunchedEffect
         }
+        // The gate only accepts ±1 window, so follow the server's counter if this phone's clock is off.
+        val windowSkew = payload.counter - System.currentTimeMillis() / 1000L / payload.periodSecs
+        val skewSecs = if (payload.counter > 0 && abs(windowSkew) > 1) windowSkew * payload.periodSecs else 0L
         while (true) {
             val now = System.currentTimeMillis()
             qrToken = SeoRouteApiClient.generateDynamicQrToken(
                 ticketId = payload.ticketId,
                 ticketSecret = payload.ticketSecret,
                 periodSecs = payload.periodSecs,
-                unixTimeSeconds = now / 1000L
+                unixTimeSeconds = now / 1000L + skewSecs
             )
             val millisToNextCode = (payload.periodSecs - now / 1000L % payload.periodSecs) * 1000L - now % 1000L
             delay(millisToNextCode)
