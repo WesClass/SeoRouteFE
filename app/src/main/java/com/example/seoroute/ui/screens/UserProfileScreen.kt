@@ -20,9 +20,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import com.example.seoroute.network.EventTranslator
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -187,6 +193,14 @@ fun UserProfileScreen(
                     title = "Notifications",
                     onClick = onNotificationsClick
                 )
+                val context = LocalContext.current
+                val translateEvents = EventTranslator.enabled.value
+                ProfileMenuCard(
+                    iconRes = R.drawable.ic_sparkle_purple,
+                    title = "Translate events to English",
+                    onClick = { EventTranslator.setEnabled(context, !translateEvents) },
+                    checked = translateEvents
+                )
                 if (onOrganizerStudioClick != null) {
                     ProfileMenuCard(
                         iconRes = R.drawable.ic_org_nav_overview,
@@ -232,13 +246,17 @@ private fun ProfileMenuCard(
     @DrawableRes iconRes: Int,
     title: String,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    checked: Boolean? = null
 ) {
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .height(58.dp)
-            .clickable { onClick() },
+            .then(
+                if (checked == null) Modifier.clickable { onClick() }
+                else Modifier.toggleable(value = checked, role = Role.Switch, onValueChange = { onClick() })
+            ),
         shape = RoundedCornerShape(14.dp),
         color = SeoSurface,
         border = BorderStroke(1.dp, SeoBorder)
@@ -264,11 +282,20 @@ private fun ProfileMenuCard(
                     fontWeight = FontWeight.Bold
                 )
             }
-            Image(
-                painter = painterResource(id = R.drawable.ic_prof_chevron),
-                contentDescription = null,
-                modifier = Modifier.size(18.dp)
-            )
+            if (checked != null) {
+                // onCheckedChange = null: the whole card is the toggle target
+                Switch(
+                    checked = checked,
+                    onCheckedChange = null,
+                    colors = SwitchDefaults.colors(checkedTrackColor = SeoPrimary)
+                )
+            } else {
+                Image(
+                    painter = painterResource(id = R.drawable.ic_prof_chevron),
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
     }
 }
