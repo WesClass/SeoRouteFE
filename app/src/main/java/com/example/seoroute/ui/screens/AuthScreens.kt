@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.sp
 import com.example.seoroute.BuildConfig
 import com.example.seoroute.R
 import com.example.seoroute.model.AuthRepository
+import com.example.seoroute.model.SignedInUser
 import com.example.seoroute.ui.theme.SeoGreenBg
 import com.example.seoroute.ui.theme.SeoGreenText
 import com.example.seoroute.ui.theme.SeoPrimary
@@ -251,100 +252,100 @@ fun SignInScreen(
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp)
         ) {
-            if (BuildConfig.DEBUG) {
-                AuthFormField(
-                    label = "Email address",
-                    value = email,
-                    onValueChange = {
-                        email = it
-                        errorMessage = null
-                    },
-                    placeholder = "Enter your email",
-                    iconRes = R.drawable.ic_auth_mail
-                )
-
-                Spacer(modifier = Modifier.height(22.dp))
-
-                AuthFormField(
-                    label = "Password",
-                    value = password,
-                    onValueChange = {
-                        password = it
-                        errorMessage = null
-                    },
-                    placeholder = "Enter your password",
-                    iconRes = R.drawable.ic_auth_lock,
-                    isPassword = true
-                )
-
-                Spacer(modifier = Modifier.height(18.dp))
-
-                // Links row: "Create account" (left) and "Forgot password?" (right)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Create demo account",
-                        color = SeoPrimary,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-                            .clickable { onCreateAccountClick() }
-                            .padding(vertical = 2.dp)
-                    )
-                    Text(
-                        text = "Demo password reset",
-                        color = SeoPrimary,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-                            .clickable { onForgotPasswordClick() }
-                            .padding(vertical = 2.dp)
-                    )
+            // Sends the signed-in user to the home screen of their role.
+            val routeByRole: (SignedInUser) -> Unit = { user ->
+                when {
+                    user.isAdmin -> onAdminSignInSuccess()
+                    user.isTicketingStaffOnly -> onTicketingSignInSuccess()
+                    user.isOrganizer -> onOrganizerSignInSuccess()
+                    else -> onSignInSuccess()
                 }
-
-                Spacer(modifier = Modifier.height(18.dp))
-
-                // Primary "Sign in" button with live backend auth (/api/v1/auth/dev) & local fallback
-                AuthPrimaryButton(
-                    text = if (isLoading) "Signing in..." else "Dev sign-in",
-                    onClick = {
-                        if (!isLoading) {
-                            isLoading = true
-                            errorMessage = null
-                            coroutineScope.launch {
-                                val result = AuthRepository.signInRemoteOrLocal(email, password)
-                                isLoading = false
-                                result
-                                    .onSuccess { user ->
-                                        when {
-                                            user.isAdmin -> onAdminSignInSuccess()
-                                            user.isTicketingStaffOnly -> onTicketingSignInSuccess()
-                                            user.isOrganizer -> onOrganizerSignInSuccess()
-                                            else -> onSignInSuccess()
-                                        }
-                                    }
-                                    .onFailure { err -> errorMessage = err.message }
-                            }
-                        }
-                    }
-                )
-
-                Spacer(modifier = Modifier.height(20.dp))
-
-                // "OR" Separator
-                AuthOrSeparator()
-
-                Spacer(modifier = Modifier.height(18.dp))
-
             }
+
+            AuthFormField(
+                label = "Email address",
+                value = email,
+                onValueChange = {
+                    email = it
+                    errorMessage = null
+                },
+                placeholder = "Enter your email",
+                iconRes = R.drawable.ic_auth_mail
+            )
+
+            Spacer(modifier = Modifier.height(22.dp))
+
+            AuthFormField(
+                label = "Password",
+                value = password,
+                onValueChange = {
+                    password = it
+                    errorMessage = null
+                },
+                placeholder = "Enter your password",
+                iconRes = R.drawable.ic_auth_lock,
+                isPassword = true
+            )
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            // Links row: "Create account" (left) and "Forgot password?" (right)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Create account",
+                    color = SeoPrimary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .clickable { onCreateAccountClick() }
+                        .padding(vertical = 2.dp)
+                )
+                Text(
+                    text = "Forgot password?",
+                    color = SeoPrimary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .clickable { onForgotPasswordClick() }
+                        .padding(vertical = 2.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(18.dp))
 
             errorMessage?.let {
                 AuthFeedbackBanner(message = it, isError = true)
                 Spacer(modifier = Modifier.height(12.dp))
             }
+
+            // Primary "Sign in": Firebase checks the password, then /auth/sync returns the SeoRoute session.
+            AuthPrimaryButton(
+                text = if (isLoading) "Signing in..." else "Sign in",
+                onClick = {
+                    if (!isLoading) {
+                        isLoading = true
+                        errorMessage = null
+                        coroutineScope.launch {
+                            val result = AuthRepository.signInWithEmail(email, password)
+                            isLoading = false
+                            result
+                                .onSuccess(routeByRole)
+                                .onFailure { err -> errorMessage = err.message }
+                        }
+                    }
+                }
+            )
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            AuthOrSeparator()
+
+            Spacer(modifier = Modifier.height(18.dp))
+
             ContinueWithGoogleButton(
                 enabled = !isLoading,
                 onClick = {
@@ -354,18 +355,38 @@ fun SignInScreen(
                             errorMessage = null
                             val result = AuthRepository.signInWithGoogle(context)
                             isLoading = false
-                            result.onSuccess { user ->
-                                when {
-                                    user.isAdmin -> onAdminSignInSuccess()
-                                    user.isTicketingStaffOnly -> onTicketingSignInSuccess()
-                                    user.isOrganizer -> onOrganizerSignInSuccess()
-                                    else -> onSignInSuccess()
-                                }
-                            }.onFailure { errorMessage = it.localizedMessage ?: "Google sign-in failed." }
+                            result.onSuccess(routeByRole)
+                                .onFailure { errorMessage = it.localizedMessage ?: "Google sign-in failed." }
                         }
                     }
                 }
             )
+
+            if (BuildConfig.DEBUG) {
+                Spacer(modifier = Modifier.height(14.dp))
+                // QA shortcut: /auth/dev skips the password check. Debug builds only; the server must
+                // also have DEV_AUTH_ENABLED=true for it to work.
+                Text(
+                    text = if (isLoading) "Signing in..." else "Dev sign-in (QA only, skips password)",
+                    color = SeoTextSecondary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .clickable(enabled = !isLoading) {
+                            isLoading = true
+                            errorMessage = null
+                            coroutineScope.launch {
+                                val result = AuthRepository.signInRemoteOrLocal(email, password.ifEmpty { "dev" })
+                                isLoading = false
+                                result
+                                    .onSuccess(routeByRole)
+                                    .onFailure { err -> errorMessage = err.message }
+                            }
+                        }
+                        .padding(8.dp)
+                )
+            }
 
             Spacer(modifier = Modifier.height(18.dp))
 
@@ -386,13 +407,13 @@ fun SignInScreen(
                                 .background(SeoPrimaryLight)
                                 .clickable {
                                     email = AuthRepository.demoAccount.email
-                                    password = AuthRepository.demoAccount.password
+                                    password = ""
                                     errorMessage = null
                                 }
                                 .padding(horizontal = 12.dp, vertical = 6.dp)
                         ) {
                             Text(
-                                text = "Demo User (tap to fill)",
+                                text = "Demo User (tap to fill email)",
                                 color = SeoPrimary,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold
@@ -405,13 +426,13 @@ fun SignInScreen(
                                 .background(SeoGreenBg)
                                 .clickable {
                                     email = AuthRepository.demoOrganizerAccount.email
-                                    password = AuthRepository.demoOrganizerAccount.password
+                                    password = ""
                                     errorMessage = null
                                 }
                                 .padding(horizontal = 12.dp, vertical = 6.dp)
                         ) {
                             Text(
-                                text = "Demo Organizer (tap to fill)",
+                                text = "Demo Organizer (tap to fill email)",
                                 color = SeoGreenText,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold
@@ -429,13 +450,13 @@ fun SignInScreen(
                                 .background(Color(0xFFEEF2FF))
                                 .clickable {
                                     email = AuthRepository.demoTicketingAccount.email
-                                    password = AuthRepository.demoTicketingAccount.password
+                                    password = ""
                                     errorMessage = null
                                 }
                                 .padding(horizontal = 12.dp, vertical = 6.dp)
                         ) {
                             Text(
-                                text = "Demo Gate Staff (tap to fill)",
+                                text = "Demo Gate Staff (tap to fill email)",
                                 color = Color(0xFF4F46E5),
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold
@@ -448,13 +469,13 @@ fun SignInScreen(
                                 .background(Color(0xFFFFFBEB))
                                 .clickable {
                                     email = AuthRepository.demoAdminAccount.email
-                                    password = AuthRepository.demoAdminAccount.password
+                                    password = ""
                                     errorMessage = null
                                 }
                                 .padding(horizontal = 12.dp, vertical = 6.dp)
                         ) {
                             Text(
-                                text = "Demo Admin (tap to fill)",
+                                text = "Demo Admin (tap to fill email)",
                                 color = Color(0xFFB45309),
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold
@@ -471,7 +492,7 @@ fun SignInScreen(
 }
 
 /**
- * Forgot Password screen implementation (Figma node 77:189) with dummy reset feedback.
+ * Forgot Password screen implementation (Figma node 77:189). Firebase sends the reset email.
  */
 @Composable
 fun ForgotPasswordScreen(
@@ -482,6 +503,8 @@ fun ForgotPasswordScreen(
     var email by remember { mutableStateOf("") }
     var feedbackMessage by remember { mutableStateOf<String?>(null) }
     var isError by remember { mutableStateOf(false) }
+    var isLoading by remember { mutableStateOf(false) }
+    val coroutineScope = rememberCoroutineScope()
 
     Column(
         modifier = modifier
@@ -524,17 +547,24 @@ fun ForgotPasswordScreen(
             Spacer(modifier = Modifier.height(32.dp))
 
             AuthPrimaryButton(
-                text = "Reset Password",
+                text = if (isLoading) "Sending..." else "Reset Password",
                 onClick = {
-                    AuthRepository.sendPasswordReset(email)
-                        .onSuccess { msg ->
-                            isError = false
-                            feedbackMessage = msg
+                    if (!isLoading) {
+                        isLoading = true
+                        feedbackMessage = null
+                        coroutineScope.launch {
+                            AuthRepository.sendPasswordReset(email)
+                                .onSuccess { msg ->
+                                    isError = false
+                                    feedbackMessage = msg
+                                }
+                                .onFailure { err ->
+                                    isError = true
+                                    feedbackMessage = err.message
+                                }
+                            isLoading = false
                         }
-                        .onFailure { err ->
-                            isError = true
-                            feedbackMessage = err.message
-                        }
+                    }
                 }
             )
 
@@ -579,6 +609,7 @@ fun CreateAccountScreen(
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var successMessage by remember { mutableStateOf<String?>(null) }
     var isLoading by remember { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -602,86 +633,93 @@ fun CreateAccountScreen(
                 .padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            if (BuildConfig.DEBUG) {
-                AuthFormField(
-                    label = "Username",
-                    value = username,
-                    onValueChange = {
-                        username = it
-                        errorMessage = null
-                    },
-                    placeholder = "Choose a username",
-                    iconRes = R.drawable.ic_auth_user
-                )
+            AuthFormField(
+                label = "Name",
+                value = username,
+                onValueChange = {
+                    username = it
+                    errorMessage = null
+                },
+                placeholder = "Your name",
+                iconRes = R.drawable.ic_auth_user
+            )
 
-                Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(20.dp))
 
-                AuthFormField(
-                    label = "Email address",
-                    value = email,
-                    onValueChange = {
-                        email = it
-                        errorMessage = null
-                    },
-                    placeholder = "Enter your email",
-                    iconRes = R.drawable.ic_auth_mail
-                )
+            AuthFormField(
+                label = "Email address",
+                value = email,
+                onValueChange = {
+                    email = it
+                    errorMessage = null
+                },
+                placeholder = "Enter your email",
+                iconRes = R.drawable.ic_auth_mail
+            )
 
-                Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(20.dp))
 
-                AuthFormField(
-                    label = "Password",
-                    value = password,
-                    onValueChange = {
-                        password = it
-                        errorMessage = null
-                    },
-                    placeholder = "Create a password",
-                    iconRes = R.drawable.ic_auth_lock,
-                    isPassword = true
-                )
+            AuthFormField(
+                label = "Password",
+                value = password,
+                onValueChange = {
+                    password = it
+                    errorMessage = null
+                },
+                placeholder = "Create a password",
+                iconRes = R.drawable.ic_auth_lock,
+                isPassword = true
+            )
 
-                Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
-                Text(
-                    text = "Use at least 8 characters.",
-                    color = SeoTextSecondary,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Normal,
-                    modifier = Modifier.fillMaxWidth()
-                )
+            Text(
+                text = "Use at least 8 characters. We'll email you a link to verify your address.",
+                color = SeoTextSecondary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Normal,
+                modifier = Modifier.fillMaxWidth()
+            )
 
-                Spacer(modifier = Modifier.height(24.dp))
-
-                AuthPrimaryButton(
-                    text = if (isLoading) "Creating account..." else "Create demo account",
-                    onClick = {
-                        if (!isLoading) {
-                            isLoading = true
-                            errorMessage = null
-                            coroutineScope.launch {
-                                val result = AuthRepository.createAccountRemoteOrLocal(username, email, password)
-                                isLoading = false
-                                result
-                                    .onSuccess { onCreateAccountSuccess() }
-                                    .onFailure { err -> errorMessage = err.message }
-                            }
-                        }
-                    }
-                )
-
-                Spacer(modifier = Modifier.height(18.dp))
-
-                AuthOrSeparator()
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-            }
+            Spacer(modifier = Modifier.height(24.dp))
 
             errorMessage?.let {
                 AuthFeedbackBanner(message = it, isError = true)
                 Spacer(modifier = Modifier.height(12.dp))
             }
+            successMessage?.let {
+                AuthFeedbackBanner(message = it, isError = false)
+                Spacer(modifier = Modifier.height(12.dp))
+            }
+
+            // New accounts start as attendees; the backend creates the SeoRoute user on the first
+            // sign-in after the email is verified.
+            AuthPrimaryButton(
+                text = if (isLoading) "Creating account..." else "Create account",
+                onClick = {
+                    if (!isLoading) {
+                        isLoading = true
+                        errorMessage = null
+                        successMessage = null
+                        coroutineScope.launch {
+                            val result = AuthRepository.createAccountWithEmail(username, email, password)
+                            isLoading = false
+                            result
+                                .onSuccess { message ->
+                                    successMessage = message
+                                    password = ""
+                                }
+                                .onFailure { err -> errorMessage = err.message }
+                        }
+                    }
+                }
+            )
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            AuthOrSeparator()
+
+            Spacer(modifier = Modifier.height(16.dp))
 
             ContinueWithGoogleButton(
                 enabled = !isLoading,
