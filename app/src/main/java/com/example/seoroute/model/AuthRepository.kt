@@ -131,14 +131,29 @@ object AuthRepository {
         SeoRouteApiClient.accessToken = null
         setCurrentAccount(null)
         PushNotifications.signOut(FirebaseApp.getInstance().applicationContext, session)
-        CoroutineScope(Dispatchers.IO).launch {
-            SeoRouteApiClient.clearStoredSession(session)
-            if (wasFirebaseSession) {
+        if (wasFirebaseSession) {
+            CoroutineScope(Dispatchers.IO).launch {
                 runCatching {
                     CredentialManager.create(FirebaseApp.getInstance().applicationContext)
                         .clearCredentialState(ClearCredentialStateRequest())
                 }
             }
+        }
+    }
+
+    /**
+     * Re-opens the Firebase session saved on the device when the app starts, so the user stays
+     * signed in. Returns null when there is no session or the backend cannot be reached; the
+     * Firebase session is kept in that case and tried again on the next start.
+     */
+    suspend fun restoreSession(): SignedInUser? {
+        val user = FirebaseAuth.getInstance().currentUser?.takeIf { it.isEmailVerified } ?: return null
+        return try {
+            exchangeFirebaseUser(user)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            null
         }
     }
 
@@ -241,21 +256,7 @@ object AuthRepository {
             val googleToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
             val user = firebase.signInWithCredential(GoogleAuthProvider.getCredential(googleToken, null))
                 .await().user ?: error("Firebase sign-in returned no user.")
-            val token = user.getIdToken(false).await().token ?: error("Could not get a Firebase ID token.")
-            val session = SeoRouteApiClient.firebaseSync(token).getOrThrow()
-            val account = SignedInUser(
-                username = session.user.name,
-                email = session.user.email,
-                password = "",
-                isOrganizer = session.user.role in setOf("organizer", "ticketing", "admin"),
-                role = session.user.role,
-                userId = session.user.id,
-                organizerId = session.user.organizerId
-            )
-            setCurrentAccount(account)
-            SampleEvents.syncFromBackend()
-            if (account.isOrganizer) OrganizerRepository.syncFromBackend()
-            return Result.success(account)
+            return Result.success(exchangeFirebaseUser(user))
         } catch (cancelled: CancellationException) {
             signOut()
             throw cancelled
@@ -265,39 +266,49 @@ object AuthRepository {
         }
     }
 
-    suspend fun createAccountRemoteOrLocal(
-        usernameInput: String,
-        emailInput: String,
-        passwordInput: String
-    ): Result<SignedInUser> {
-        check(BuildConfig.DEBUG) { "Dev account creation is available in debug builds only." }
-        val localValidation = createAccount(usernameInput, emailInput, passwordInput)
-        if (localValidation.isFailure) return localValidation
-
-        val createdLocal = localValidation.getOrThrow()
-        val role = if (createdLocal.isOrganizer) "organizer" else "attendee"
-        SeoRouteApiClient.devLogin(
-            email = createdLocal.email,
-            name = createdLocal.username,
-            role = role
-        ).onSuccess { session ->
-            val synced = createdLocal.copy(
-                userId = session.user.id,
-                organizerId = session.user.organizerId,
-                isOrganizer = session.user.role == "organizer"
-            )
-            setCurrentAccount(synced)
-            SampleEvents.syncFromBackend()
-            if (synced.isOrganizer) {
-                OrganizerRepository.syncFromBackend()
-            }
-            return Result.success(synced)
+    /**
+     * Email/password sign-in. Firebase checks the password; the backend only sees the resulting
+     * ID token (`POST /auth/sync`) and returns the SeoRoute session with the role stored in the DB.
+     */
+    suspend fun signInWithEmail(emailInput: String, passwordInput: String): Result<SignedInUser> {
+        val email = emailInput.trim()
+        if (email.isEmpty() || passwordInput.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Please enter both your email and password."))
         }
-        return Result.success(createdLocal)
+        val firebase = FirebaseAuth.getInstance()
+        try {
+            val user = firebase.signInWithEmailAndPassword(email, passwordInput).await().user
+                ?: error("Firebase sign-in returned no user.")
+            if (!user.isEmailVerified) {
+                // The backend rejects unverified addresses, so stop here and resend the link.
+                val resent = runCatching { user.sendEmailVerification().await() }.isSuccess
+                firebase.signOut()
+                return Result.failure(
+                    IllegalStateException(
+                        if (resent) "Please verify your email first. We sent a new verification link to $email."
+                        else "Please verify your email first using the link we sent to $email."
+                    )
+                )
+            }
+            return Result.success(exchangeFirebaseUser(user))
+        } catch (cancelled: CancellationException) {
+            signOut()
+            throw cancelled
+        } catch (failure: Exception) {
+            signOut()
+            return Result.failure(IllegalArgumentException(friendlyAuthError(failure), failure))
+        }
     }
 
-    fun createAccount(
-        usernameInput: String,
+    /**
+     * Creates a Firebase email/password account and sends the verification email. The user is
+     * signed out afterwards and signs in once the address is verified; the backend then creates
+     * the SeoRoute user (role attendee) on the first `/auth/sync`.
+     *
+     * @return the message to show on success.
+     */
+    suspend fun createAccountWithEmail(
+        nameInput: String,
         emailInput: String,
         passwordInput: String
     ): Result<String> {
@@ -331,29 +342,78 @@ object AuthRepository {
         if (!email.contains("@")) {
             return Result.failure(IllegalArgumentException("Please enter a valid email address."))
         }
-        if (passwordInput.length < 8) {
-            return Result.failure(IllegalArgumentException("Password must be at least 8 characters."))
+        return try {
+            FirebaseAuth.getInstance().sendPasswordResetEmail(email).await()
+            // Same message whether or not the account exists, so the screen does not reveal registered emails.
+            Result.success("If an account exists for $email, a password reset link is on its way.")
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            if (failure is FirebaseAuthInvalidUserException) {
+                Result.success("If an account exists for $email, a password reset link is on its way.")
+            } else {
+                Result.failure(IllegalArgumentException(friendlyAuthError(failure), failure))
+            }
         }
-        if (registeredUsers.any { it.email.equals(trimmedEmail, ignoreCase = true) }) {
-            return Result.failure(IllegalArgumentException("An account with this email already exists."))
-        }
-
-        val newUser = SignedInUser(
-            username = trimmedUsername,
-            email = trimmedEmail,
-            password = passwordInput,
-            isOrganizer = trimmedEmail.contains("organizer", ignoreCase = true)
-        )
-        registeredUsers.add(newUser)
-        setCurrentAccount(newUser)
-        return Result.success(newUser)
     }
 
-    fun sendPasswordReset(emailInput: String): Result<String> {
-        val trimmedEmail = emailInput.trim()
-        if (trimmedEmail.isEmpty() || !trimmedEmail.contains("@")) {
-            return Result.failure(IllegalArgumentException("Please enter a valid email address."))
+    /** Exchanges a signed-in Firebase user for a SeoRoute session (`POST /auth/sync`). */
+    private suspend fun exchangeFirebaseUser(user: FirebaseUser): SignedInUser {
+        val token = user.getIdToken(false).await().token ?: error("Could not get a Firebase ID token.")
+        val session = SeoRouteApiClient.firebaseSync(token).getOrThrow()
+        val account = SignedInUser(
+            username = session.user.name,
+            email = session.user.email,
+            password = "",
+            isOrganizer = session.user.role in setOf("organizer", "ticketing", "admin"),
+            role = session.user.role,
+            userId = session.user.id,
+            organizerId = session.user.organizerId,
+            photoUrl = session.user.photoUrl
+        )
+        setCurrentAccount(account)
+        SampleEvents.syncFromBackend()
+        if (account.isOrganizer) OrganizerRepository.syncFromBackend()
+        return account
+    }
+
+    /**
+     * Changes the signed-in user's display name: on the backend (`PATCH /me`) when there is a
+     * session, and on the Firebase profile when the user signed in with Firebase.
+     */
+    suspend fun updateProfile(nameInput: String): Result<SignedInUser> {
+        val current = currentUser.value ?: return Result.failure(IllegalStateException("You are not signed in."))
+        val name = nameInput.trim()
+        if (name.isEmpty() || name.length > 120) {
+            return Result.failure(IllegalArgumentException("Name must be between 1 and 120 characters."))
         }
-        return Result.success("Password reset link sent to $trimmedEmail!")
+        val updated = if (SeoRouteApiClient.accessToken != null) {
+            val user = SeoRouteApiClient.updateMe(name).getOrElse { return Result.failure(it) }
+            current.copy(username = user.name, photoUrl = user.photoUrl)
+        } else {
+            current.copy(username = name)
+        }
+        FirebaseAuth.getInstance().currentUser?.let { firebaseUser ->
+            runCatching {
+                firebaseUser.updateProfile(
+                    UserProfileChangeRequest.Builder().setDisplayName(updated.username).build()
+                ).await()
+            }
+        }
+        val index = registeredUsers.indexOfFirst { it.email.equals(current.email, ignoreCase = true) }
+        if (index >= 0) registeredUsers[index] = registeredUsers[index].copy(username = updated.username)
+        // Skip if the user signed out or switched accounts while the request was running.
+        if (currentUser.value === current) currentUser.value = updated
+        return Result.success(updated)
+    }
+
+    private fun friendlyAuthError(failure: Exception): String = when (failure) {
+        is FirebaseAuthInvalidUserException,
+        is FirebaseAuthInvalidCredentialsException -> "Incorrect email or password."
+        is FirebaseAuthUserCollisionException -> "An account with this email already exists. Try signing in."
+        is FirebaseAuthWeakPasswordException -> "That password is too weak. Use at least 8 characters."
+        is FirebaseTooManyRequestsException -> "Too many attempts. Please wait a moment and try again."
+        is FirebaseNetworkException -> "No internet connection. Check your network and try again."
+        else -> failure.localizedMessage ?: "Sign-in failed. Please try again."
     }
 }

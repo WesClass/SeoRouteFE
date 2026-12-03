@@ -1,6 +1,5 @@
 package com.example.seoroute.network
 
-import android.content.Context
 import com.example.seoroute.BuildConfig
 import com.example.seoroute.R
 import com.example.seoroute.model.BookedTicket
@@ -134,7 +133,7 @@ data class ApiAttendeeRowDto(
 )
 
 /**
- * Retrofit + OkHttp + DataStore Client for the deployed SeoRoute Backend (`BuildConfig.BASE_URL`).
+ * Retrofit + OkHttp client for the deployed SeoRoute Backend (`BuildConfig.BASE_URL`).
  */
 object SeoRouteApiClient {
     const val BASE_URL: String = BuildConfig.BASE_URL
@@ -175,21 +174,6 @@ object SeoRouteApiClient {
 
     val service: SeoRouteRetrofitService = retrofit.create(SeoRouteRetrofitService::class.java)
 
-    /**
-     * Initializes Jetpack DataStore and restores any saved JWT token into memory.
-     */
-    suspend fun initDataStore(context: Context) {
-        TokenDataStore.init(context)
-        val stored = TokenDataStore.getToken()
-        if (!stored.isNullOrBlank() && accessToken.isNullOrBlank()) {
-            accessToken = stored
-        }
-    }
-
-    suspend fun clearStoredSession(expectedToken: String?) {
-        TokenDataStore.clearToken(expectedToken)
-    }
-
     suspend fun registerDeviceToken(session: String, token: String): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val body = JSONObject().put("fcm_token", token).put("platform", "android")
@@ -224,7 +208,7 @@ object SeoRouteApiClient {
     }
 
     // -------------------------------------------------------------------------
-    // 1. Authentication (/auth/dev & /auth/sync) with DataStore token persistence
+    // 1. Authentication (/auth/dev & /auth/sync). The session lives in memory; Firebase restores it at app start.
     // -------------------------------------------------------------------------
 
     suspend fun devLogin(
@@ -245,15 +229,8 @@ object SeoRouteApiClient {
                 }
             }
             val raw = unwrapResponse(service.devLogin(body.toString().asJsonBody()), "/auth/dev")
-            val json = JSONObject(raw)
-            val session = parseSessionResponse(json)
+            val session = parseSessionResponse(JSONObject(raw))
             accessToken = session.accessToken
-            TokenDataStore.saveToken(
-                token = session.accessToken,
-                email = session.user.email,
-                name = session.user.name,
-                role = session.user.role
-            )
             session
         }
     }
@@ -264,16 +241,26 @@ object SeoRouteApiClient {
                 put("id_token", idToken)
             }
             val raw = unwrapResponse(service.firebaseSync(body.toString().asJsonBody()), "/auth/sync")
-            val json = JSONObject(raw)
-            val session = parseSessionResponse(json)
+            val session = parseSessionResponse(JSONObject(raw))
             accessToken = session.accessToken
-            TokenDataStore.saveToken(
-                token = session.accessToken,
-                email = session.user.email,
-                name = session.user.name,
-                role = session.user.role
-            )
             session
+        }
+    }
+
+    /** `GET /geo/search?q=` — venue/address search; the backend calls Kakao with its own key. */
+    suspend fun searchPlaces(query: String): Result<List<KakaoPlace>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val places = JSONArray(unwrapResponse(service.searchPlaces(query), "/geo/search"))
+            (0 until places.length()).map { i ->
+                val place = places.getJSONObject(i)
+                KakaoPlace(
+                    name = place.optString("name"),
+                    address = place.optString("address"),
+                    district = place.optString("district").takeIf { it.isNotBlank() && !place.isNull("district") },
+                    latitude = place.getDouble("latitude"),
+                    longitude = place.getDouble("longitude")
+                )
+            }
         }
     }
 
@@ -553,7 +540,8 @@ object SeoRouteApiClient {
                     put("price", 0)
                     put("capacity", JSONObject.NULL)
                 } else if (accessTypeApi == "paid") {
-                    put("price", 15000)
+                    require(item.price > 0) { "Enter a ticket price." }
+                    put("price", item.price)
                     put("capacity", item.capacityLimit.coerceAtLeast(1))
                 } else {
                     put("price", 0)
@@ -582,6 +570,10 @@ object SeoRouteApiClient {
                 put("status", if (item.status == OrganizerEventStatus.DRAFT) "postponed" else "published")
                 if (!item.admissionMode.equals("Free Open", ignoreCase = true)) {
                     put("capacity", item.capacityLimit.coerceAtLeast(1))
+                }
+                if (item.admissionMode.equals("Paid Ticket", ignoreCase = true)) {
+                    require(item.price > 0) { "Enter a ticket price." }
+                    put("price", item.price)
                 }
             }
             val raw = unwrapResponse(
@@ -1127,7 +1119,8 @@ object SeoRouteApiClient {
             organizerId = obj.optString("organizer_id").takeIf { it.isNotBlank() && it != "null" },
             district = if (obj.isNull("district")) null else obj.optString("district").trim().ifBlank { null },
             latitude = obj.optCoordinate("latitude"),
-            longitude = obj.optCoordinate("longitude")
+            longitude = obj.optCoordinate("longitude"),
+            price = obj.optInt("price", 0)
         )
     }
 

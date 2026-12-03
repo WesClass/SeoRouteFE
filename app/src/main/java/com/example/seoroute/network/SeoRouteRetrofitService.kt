@@ -27,6 +27,10 @@ interface SeoRouteRetrofitService {
     @PATCH("me")
     suspend fun updateMe(@Body body: RequestBody): Response<String>
 
+    // Address search proxied by the backend, which holds the Kakao REST key.
+    @GET("geo/search")
+    suspend fun searchPlaces(@Query("q") query: String): Response<String>
+
     @GET("events")
     suspend fun getPublicEvents(
         @Query("q") query: String? = null,

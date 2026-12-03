@@ -46,6 +46,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.seoroute.R
@@ -163,6 +166,9 @@ fun CreateEditEventScreen(
     var isOutdoor by remember(initialEvent.id) { mutableStateOf(initialEvent.isOutdoor) }
     var admissionMode by remember(initialEvent.id) { mutableStateOf(initialEvent.admissionMode) }
     var capacityText by remember(initialEvent.id) { mutableStateOf(initialEvent.capacityLimit.toString()) }
+    var priceText by remember(initialEvent.id) {
+        mutableStateOf(initialEvent.price.takeIf { it > 0 }?.toString().orEmpty())
+    }
     var eventStatus by remember(initialEvent.id) { mutableStateOf(initialEvent.status) }
     var cancellationReason by remember(initialEvent.id) { mutableStateOf("") }
     val isAlreadyCancelled = initialEvent.status == OrganizerEventStatus.CANCELLED
@@ -284,6 +290,7 @@ fun CreateEditEventScreen(
                                         isOutdoor = isOutdoor,
                                         admissionMode = admissionMode,
                                         capacityLimit = parsedCap,
+                                        price = if (admissionMode == "Paid Ticket") priceText.toIntOrNull() ?: 0 else 0,
                                         status = eventStatus,
                                         coverPreviewRes = coverPreviewRes
                                     )
@@ -624,65 +631,30 @@ fun CreateEditEventScreen(
                     }
                 }
 
+                if (admissionMode == "Paid Ticket") {
+                    Spacer(modifier = Modifier.height(16.dp))
+                    // Payments are simulated (no gateway), but the price is real and shown to attendees.
+                    EditorNumberRow(
+                        label = "Ticket price",
+                        caption = "Charged per ticket (simulated payment)",
+                        value = priceText,
+                        onValueChange = { priceText = it },
+                        unit = "KRW",
+                        maxLength = 7,
+                        fieldWidth = 84.dp
+                    )
+                }
+
                 Spacer(modifier = Modifier.height(16.dp))
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            text = "Capacity Limit",
-                            color = SlateInputText,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Normal
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "Total available reservations",
-                            color = SlateSubtle,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Normal
-                        )
-                    }
-
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .width(64.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(SlateBg)
-                                .border(1.dp, SlateBorder, RoundedCornerShape(8.dp))
-                                .padding(horizontal = 9.dp, vertical = 7.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            BasicTextField(
-                                value = capacityText,
-                                onValueChange = { next ->
-                                    if (next.length <= 5 && next.all { it.isDigit() }) {
-                                        capacityText = next
-                                    }
-                                },
-                                singleLine = true,
-                                textStyle = TextStyle(
-                                    color = Color(0xFF1E293B),
-                                    fontSize = 12.sp,
-                                    textAlign = TextAlign.Center
-                                ),
-                                cursorBrush = SolidColor(OrganizerBrandPurple),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "spots",
-                            color = SlateCaption,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Normal
-                        )
-                    }
-                }
+                EditorNumberRow(
+                    label = "Capacity Limit",
+                    caption = "Total available reservations",
+                    value = capacityText,
+                    onValueChange = { capacityText = it },
+                    unit = "spots",
+                    maxLength = 5
+                )
             }
 
             // 6. EVENT STATUS Section (Figma node 126:1037)
@@ -812,6 +784,60 @@ private fun ScheduleModeButton(
             fontSize = 11.sp,
             fontWeight = FontWeight.Normal
         )
+    }
+}
+
+/** Label + caption on the left, a small digits-only box and its unit on the right. */
+@Composable
+private fun EditorNumberRow(
+    label: String,
+    caption: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    unit: String,
+    maxLength: Int,
+    fieldWidth: Dp = 64.dp
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = label, color = SlateInputText, fontSize = 12.sp, fontWeight = FontWeight.Normal)
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(text = caption, color = SlateSubtle, fontSize = 10.sp, fontWeight = FontWeight.Normal)
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .width(fieldWidth)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(SlateBg)
+                    .border(1.dp, SlateBorder, RoundedCornerShape(8.dp))
+                    .padding(horizontal = 9.dp, vertical = 7.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                BasicTextField(
+                    value = value,
+                    onValueChange = { next ->
+                        if (next.length <= maxLength && next.all { it.isDigit() }) onValueChange(next)
+                    },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    textStyle = TextStyle(
+                        color = Color(0xFF1E293B),
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Center
+                    ),
+                    cursorBrush = SolidColor(OrganizerBrandPurple),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(text = unit, color = SlateCaption, fontSize = 12.sp, fontWeight = FontWeight.Normal)
+        }
     }
 }
 

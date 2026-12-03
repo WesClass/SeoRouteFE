@@ -55,18 +55,27 @@ import com.example.seoroute.ui.theme.SeoTextSecondary
 import java.text.NumberFormat
 import java.util.Locale
 
+// The backend's simulated payment methods (no payment gateway; nothing is charged).
+private val SIMULATED_PAYMENT_METHODS = listOf(
+    "simulated_card" to "Card",
+    "simulated_kakaopay" to "KakaoPay",
+    "simulated_naverpay" to "NaverPay"
+)
+
 // Confirm Booking Page
 @Composable
 fun ConfirmBookingScreen(
     event: SeoEvent = SampleEvents.futureSeoulMeetup,
     onBackClick: () -> Unit,
-    onConfirmBooking: () -> Unit,
+    /** Called with the chosen `payment_method` (ignored by the caller for free events). */
+    onConfirmBooking: (paymentMethod: String) -> Unit,
     modifier: Modifier = Modifier,
     submitting: Boolean = false,
     bookingError: String? = null
 ) {
     val isPaid = !event.isFree
     var agreedToTerms by remember(event.id, isPaid) { mutableStateOf(!isPaid) }
+    var paymentMethod by remember(event.id) { mutableStateOf(SIMULATED_PAYMENT_METHODS.first().first) }
     val paidPrice = event.priceKrw?.takeIf { it > 0 }
     val total = if (!isPaid) "FREE" else paidPrice?.let {
         "₩" + NumberFormat.getIntegerInstance(Locale.KOREA).format(it)
@@ -326,6 +335,38 @@ fun ConfirmBookingScreen(
                             fontWeight = FontWeight.Normal,
                             lineHeight = 16.sp
                         )
+                        if (isPaid) {
+                            Spacer(modifier = Modifier.height(14.dp))
+                            Text(
+                                text = "Payment method",
+                                color = SeoTextPrimary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                SIMULATED_PAYMENT_METHODS.forEach { (apiValue, label) ->
+                                    val selected = paymentMethod == apiValue
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(if (selected) SeoPrimary else SeoSurface)
+                                            .border(1.dp, if (selected) SeoPrimary else SeoBorder, RoundedCornerShape(10.dp))
+                                            .clickable(enabled = !submitting) { paymentMethod = apiValue }
+                                            .padding(vertical = 10.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            color = if (selected) SeoSurface else SeoTextPrimary,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -380,7 +421,7 @@ fun ConfirmBookingScreen(
                     .height(56.dp)
                     .clip(RoundedCornerShape(14.dp))
                     .background(if (canConfirm) SeoPrimary else SeoTextSecondary)
-                    .clickable(enabled = canConfirm) { onConfirmBooking() },
+                    .clickable(enabled = canConfirm) { onConfirmBooking(paymentMethod) },
                 contentAlignment = Alignment.Center
             ) {
                 Text(

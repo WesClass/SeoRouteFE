@@ -29,7 +29,7 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "BASE_URL", "\"https://api.smbgarasibmw.my.id/api/v1/\"")
         buildConfigField("String", "KAKAO_NATIVE_APP_KEY", "\"${localKey("KAKAO_NATIVE_APP_KEY")}\"")
-        buildConfigField("String", "KAKAO_REST_API_KEY", "\"${localKey("KAKAO_REST_API_KEY")}\"")
+        // The Kakao REST key stays on the server: address search goes through GET /geo/search.
     }
 
     buildTypes {
@@ -70,7 +70,6 @@ dependencies {
     implementation(libs.retrofit.converter.scalars)
     implementation(libs.okhttp)
     implementation(libs.okhttp.logging)
-    implementation(libs.androidx.datastore.preferences)
     implementation("com.google.zxing:core:3.5.3")
     val cameraXVersion = "1.5.3"
     implementation("androidx.camera:camera-camera2:$cameraXVersion")

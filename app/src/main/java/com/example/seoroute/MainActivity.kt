@@ -36,6 +36,7 @@ import com.example.seoroute.model.OrganizerNavTab
 import com.example.seoroute.model.OrganizerRepository
 import com.example.seoroute.model.SampleEvents
 import com.example.seoroute.model.SeoEvent
+import com.example.seoroute.model.SignedInUser
 import com.example.seoroute.model.VibeCategory
 import com.example.seoroute.network.EventTranslator
 import com.example.seoroute.network.PushNotifications
@@ -114,6 +115,16 @@ sealed interface SeoRouteDestination {
     data object AdminManageOrganizers : SeoRouteDestination
 }
 
+/** The home screen for the signed-in user's role. */
+private fun destinationFor(user: SignedInUser): SeoRouteDestination = when {
+    user.isAdmin -> SeoRouteDestination.AdminOverview
+    user.isTicketingStaffOnly -> SeoRouteDestination.AttendeeManagement(
+        eventTitle = OrganizerRepository.getCurrentAssignedEvent().title
+    )
+    user.isOrganizer -> SeoRouteDestination.OrganizerDashboard
+    else -> SeoRouteDestination.Discover
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -177,10 +188,20 @@ fun SeoRouteApp(
         }
     }
 
-    // Initialize DataStore token persistence & fetch live public events from BuildConfig.BASE_URL on startup, and again when the translate toggle changes
+    // Fetch live public events on startup, and again when the translate toggle changes.
     LaunchedEffect(EventTranslator.enabled.value) {
-        SeoRouteApiClient.initDataStore(appContext)
         SampleEvents.syncFromBackend()
+    }
+
+    // Stay signed in across app restarts: Firebase keeps the sign-in on the device, so swap it for a
+    // new backend session and open the user's home screen.
+    LaunchedEffect(isPreview) {
+        if (isPreview || AuthRepository.currentUser.value != null) return@LaunchedEffect
+        val user = AuthRepository.restoreSession() ?: return@LaunchedEffect
+        if (currentDestination == SeoRouteDestination.Welcome) {
+            selectedNavTab = NavTab.DISCOVER
+            currentDestination = destinationFor(user)
+        }
     }
 
     val handleBottomNavTabSelected: (NavTab) -> Unit = { tab ->
@@ -350,14 +371,7 @@ fun SeoRouteApp(
                 CreateAccountScreen(
                     onGoogleSignInSuccess = { user ->
                         selectedNavTab = NavTab.DISCOVER
-                        currentDestination = when {
-                            user.isAdmin -> SeoRouteDestination.AdminOverview
-                            user.isTicketingStaffOnly -> SeoRouteDestination.AttendeeManagement(
-                                eventTitle = OrganizerRepository.getCurrentAssignedEvent().title
-                            )
-                            user.isOrganizer -> SeoRouteDestination.OrganizerDashboard
-                            else -> SeoRouteDestination.Discover
-                        }
+                        currentDestination = destinationFor(user)
                     },
                     onCreateAccountSuccess = {
                         selectedNavTab = NavTab.DISCOVER
@@ -450,7 +464,7 @@ fun SeoRouteApp(
                             SeoRouteDestination.PublicEventDetail(destination.event)
                         }
                     },
-                    onConfirmBooking = {
+                    onConfirmBooking = { paymentMethod ->
                         if (submitting) return@ConfirmBookingScreen
                         submitting = true
                         bookingError = null
@@ -461,7 +475,8 @@ fun SeoRouteApp(
                             } else {
                                 SeoRouteApiClient.bookEvent(
                                     eventId = evt.id,
-                                    isPaid = !evt.isFree
+                                    isPaid = !evt.isFree,
+                                    paymentMethod = paymentMethod
                                 ).map { it.event }
                             }
                             result.onSuccess { bookedEvent ->
