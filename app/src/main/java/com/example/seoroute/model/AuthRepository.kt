@@ -16,6 +16,7 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
+import com.google.firebase.auth.UserProfileChangeRequest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,7 +30,8 @@ data class SignedInUser(
     val isOrganizer: Boolean = false,
     val role: String = if (isOrganizer) "organizer" else "attendee",
     val userId: String? = null,
-    val organizerId: String? = null
+    val organizerId: String? = null,
+    val photoUrl: String? = null
 ) {
     val isTicketingStaffOnly: Boolean
         get() = role.equals("ticketing", ignoreCase = true)
@@ -182,7 +184,8 @@ object AuthRepository {
                     isOrganizer = isOrgOrTicketing,
                     role = session.user.role,
                     userId = session.user.id,
-                    organizerId = session.user.organizerId
+                    organizerId = session.user.organizerId,
+                    photoUrl = session.user.photoUrl
                 )
                 setCurrentAccount(userAccount)
                 SampleEvents.syncFromBackend()
@@ -240,7 +243,8 @@ object AuthRepository {
                 isOrganizer = session.user.role in setOf("organizer", "ticketing", "admin"),
                 role = session.user.role,
                 userId = session.user.id,
-                organizerId = session.user.organizerId
+                organizerId = session.user.organizerId,
+                photoUrl = session.user.photoUrl
             )
             setCurrentAccount(account)
             SampleEvents.syncFromBackend()
@@ -274,6 +278,7 @@ object AuthRepository {
             val synced = createdLocal.copy(
                 userId = session.user.id,
                 organizerId = session.user.organizerId,
+                photoUrl = session.user.photoUrl,
                 isOrganizer = session.user.role == "organizer"
             )
             setCurrentAccount(synced)
@@ -316,6 +321,43 @@ object AuthRepository {
         registeredUsers.add(newUser)
         setCurrentAccount(newUser)
         return Result.success(newUser)
+    }
+
+    /**
+     * Renames the signed-in user. Saves to the backend when there is a session, and mirrors the
+     * name into the Firebase profile so the next `/auth/sync` token carries it. Offline demo
+     * accounts (debug builds) are updated locally only.
+     */
+    suspend fun updateProfile(nameInput: String): Result<SignedInUser> {
+        val current = currentUser.value
+            ?: return Result.failure(IllegalStateException("You are not signed in."))
+        val name = nameInput.trim()
+        if (name.isEmpty() || name.length > 120) {
+            return Result.failure(IllegalArgumentException("Name must be between 1 and 120 characters."))
+        }
+
+        val updated = if (SeoRouteApiClient.accessToken != null) {
+            val user = SeoRouteApiClient.updateMe(name).getOrElse { return Result.failure(it) }
+            current.copy(username = user.name, photoUrl = user.photoUrl)
+        } else {
+            current.copy(username = name)
+        }
+
+        FirebaseAuth.getInstance().currentUser?.let { firebaseUser ->
+            runCatching {
+                firebaseUser.updateProfile(
+                    UserProfileChangeRequest.Builder().setDisplayName(updated.username).build()
+                ).await()
+            }
+        }
+
+        // Keep the seeded list in sync so an offline re-login shows the new name.
+        val index = registeredUsers.indexOfFirst { it.email.equals(current.email, ignoreCase = true) }
+        if (index >= 0) registeredUsers[index] = registeredUsers[index].copy(username = updated.username)
+
+        // Guard against a sign-out that happened while the request was in flight.
+        if (currentUser.value === current) currentUser.value = updated
+        return Result.success(updated)
     }
 
     fun sendPasswordReset(emailInput: String): Result<String> {

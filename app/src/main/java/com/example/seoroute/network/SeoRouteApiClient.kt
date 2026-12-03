@@ -277,6 +277,14 @@ object SeoRouteApiClient {
         }
     }
 
+    /** `PATCH /me` — updates the signed-in user's display name; returns the updated user. */
+    suspend fun updateMe(name: String): Result<ApiUserDto> = withContext(Dispatchers.IO) {
+        runCatching {
+            val body = JSONObject().put("name", name)
+            parseUser(JSONObject(unwrapResponse(service.updateMe(body.toString().asJsonBody()), "/me")))
+        }
+    }
+
     // -------------------------------------------------------------------------
     // 2. Public Discovery (/events, /events/{id}) via Retrofit
     // -------------------------------------------------------------------------

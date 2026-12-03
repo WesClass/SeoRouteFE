@@ -153,7 +153,7 @@ fun UserProfileScreen(
                     )
                     Spacer(modifier = Modifier.height(9.dp))
                     EventBadgePill(
-                        tag = EventTagStyle("END USER", SeoGreenText, SeoGreenBg),
+                        tag = EventTagStyle(roleLabel(currentUser?.role), SeoGreenText, SeoGreenBg),
                         minWidth = 88.dp,
                         height = 25.dp,
                         horizontalPadding = 16.dp

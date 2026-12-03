@@ -729,7 +729,7 @@ fun CreateAccountScreen(
 }
 
 @Composable
-private fun AuthFeedbackBanner(
+internal fun AuthFeedbackBanner(
     message: String,
     isError: Boolean,
     modifier: Modifier = Modifier,
@@ -848,14 +848,15 @@ fun AuthBrandHeader(
 }
 
 @Composable
-private fun AuthFormField(
+internal fun AuthFormField(
     label: String,
     value: String,
     onValueChange: (String) -> Unit,
     placeholder: String,
     @DrawableRes iconRes: Int,
     modifier: Modifier = Modifier,
-    isPassword: Boolean = false
+    isPassword: Boolean = false,
+    readOnly: Boolean = false
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         Text(
@@ -907,9 +908,10 @@ private fun AuthFormField(
                         value = value,
                         onValueChange = onValueChange,
                         singleLine = true,
+                        readOnly = readOnly,
                         visualTransformation = if (isPassword) PasswordVisualTransformation() else VisualTransformation.None,
                         textStyle = TextStyle(
-                            color = SeoTextPrimary,
+                            color = if (readOnly) SeoTextSecondary else SeoTextPrimary,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Normal
                         ),
@@ -923,7 +925,7 @@ private fun AuthFormField(
 }
 
 @Composable
-private fun AuthPrimaryButton(
+internal fun AuthPrimaryButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
