@@ -34,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -52,6 +53,8 @@ import com.example.seoroute.network.ApiEventWeatherDto
 import com.example.seoroute.network.SeoRouteApiClient
 import com.example.seoroute.ui.components.EventBadgePill
 import com.example.seoroute.ui.components.IllustrativeLocationMap
+import com.example.seoroute.ui.components.KakaoLocationMap
+import com.example.seoroute.ui.components.KakaoMaps
 import com.example.seoroute.ui.components.OrganizerSummaryCard
 import com.example.seoroute.ui.theme.SeoBorder
 import com.example.seoroute.ui.theme.SeoFilterChipBg
@@ -355,11 +358,37 @@ fun EventDetailScreen(
 
                         Spacer(modifier = Modifier.height(12.dp))
 
-                        IllustrativeLocationMap(
-                            venueName = event.venueName,
-                            districtCaption = event.districtCaption,
-                            highlightBlockColor = event.mapHighlightColor
-                        )
+                        val mapLat = event.latitude
+                        val mapLng = event.longitude
+                        val context = LocalContext.current
+                        if (KakaoMaps.isConfigured && mapLat != null && mapLng != null) {
+                            KakaoLocationMap(latitude = mapLat, longitude = mapLng)
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = event.fullLocation,
+                                    color = SeoTextSecondary,
+                                    fontSize = 13.sp,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Text(
+                                    text = "Open in Kakao Map",
+                                    color = SeoPrimary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.clickable {
+                                        KakaoMaps.openInKakaoMap(context, event.venueName, mapLat, mapLng)
+                                    }
+                                )
+                            }
+                        } else {
+                            IllustrativeLocationMap(
+                                venueName = event.venueName,
+                                districtCaption = event.districtCaption,
+                                highlightBlockColor = event.mapHighlightColor
+                            )
+                        }
 
                         Spacer(modifier = Modifier.height(20.dp))
 

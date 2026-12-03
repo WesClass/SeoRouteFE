@@ -1,5 +1,6 @@
 package com.example.seoroute.ui.screens
 
+import com.example.seoroute.network.translatedText
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -67,6 +68,18 @@ fun OrganizerDashboardScreen(
     modifier: Modifier = Modifier
 ) {
     val eventsPreview = OrganizerRepository.allOrganizerEvents.take(2)
+    // Summary card numbers come from this organizer's events as synced from the backend.
+    val publishedEvents = OrganizerRepository.allOrganizerEvents.filter { it.status == OrganizerEventStatus.PUBLISHED }
+    val totalReservations = publishedEvents.sumOf { it.bookedCount }
+    val bookableEvents = publishedEvents.filter { it.admissionMode != "Free Open" }
+    val totalCapacity = bookableEvents.sumOf { it.capacityLimit }
+    val filledPercent = if (totalCapacity > 0) bookableEvents.sumOf { it.bookedCount } * 100 / totalCapacity else null
+    val greeting = when (java.time.LocalTime.now().hour) {
+        in 5..11 -> "Good morning"
+        in 12..17 -> "Good afternoon"
+        else -> "Good evening"
+    }
+    val accountName = AuthRepository.currentUser.value?.username?.takeIf { it.isNotBlank() } ?: "Organizer"
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -120,7 +133,7 @@ fun OrganizerDashboardScreen(
             }
             Spacer(modifier = Modifier.height(10.dp))
             Text(
-                text = "Good morning,\nSeoul Creators.",
+                text = "$greeting,\n$accountName.",
                 color = SeoTextPrimary,
                 fontSize = 28.sp,
                 fontWeight = FontWeight.Bold,
@@ -154,14 +167,14 @@ fun OrganizerDashboardScreen(
                             lineHeight = 14.sp
                         )
                         Text(
-                            text = "142",
+                            text = totalReservations.toString(),
                             color = SeoSurface,
                             fontSize = 42.sp,
                             fontWeight = FontWeight.Bold,
                             lineHeight = 46.sp
                         )
                         Text(
-                            text = "Across 4 published events",
+                            text = "Across ${publishedEvents.size} published event${if (publishedEvents.size == 1) "" else "s"}",
                             color = Color(0xFFD9DAFF),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Normal,
@@ -169,8 +182,8 @@ fun OrganizerDashboardScreen(
                         )
                     }
 
-                    // "+12 this week" pill badge
-                    Box(
+                    // Seats filled across bookable published events (hidden when none have capacity)
+                    if (filledPercent != null) Box(
                         modifier = Modifier
                             .align(Alignment.CenterEnd)
                             .padding(bottom = 12.dp)
@@ -181,7 +194,7 @@ fun OrganizerDashboardScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "+12 this week",
+                            text = "$filledPercent% seats filled",
                             color = SeoSurface,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
@@ -414,7 +427,7 @@ fun OrganizerEventRowCard(
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = event.title,
+                    text = translatedText(event.title),
                     color = SeoTextPrimary,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,

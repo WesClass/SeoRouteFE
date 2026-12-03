@@ -1,5 +1,6 @@
 package com.example.seoroute.ui.screens
 
+import com.example.seoroute.network.translatedText
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -396,42 +397,67 @@ fun AdminOverviewScreen(
 
             Spacer(modifier = Modifier.height(14.dp))
 
+            // Built from the synced events' real status; the backend has no activity log yet.
+            val events = OrganizerRepository.allOrganizerEvents
+            fun percentFilled(e: OrganizerEventItem) =
+                if (e.admissionMode == "Free Open" || e.capacityLimit <= 0) 0 else e.bookedCount * 100 / e.capacityLimit
+            val nearlyFull = events.filter { it.status == OrganizerEventStatus.PUBLISHED && percentFilled(it) >= 85 }
+            val cancelled = events.filter { it.status == OrganizerEventStatus.CANCELLED }
+            val drafts = events.filter { it.status == OrganizerEventStatus.DRAFT }
+            val live = events.filter { it.status == OrganizerEventStatus.PUBLISHED && it !in nearlyFull }
+
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                // Feed Item 1: New event published
-                AdminActivityRowCard(
-                    iconRes = R.drawable.ic_notif_check,
-                    iconBoxBg = SeoGreenBg,
-                    isCircularIcon = true,
-                    title = "New event published",
-                    subtitle = "Future Seoul Meetup · 3h ago",
-                    badgeText = "Live",
-                    badgeBg = SeoGreenBg,
-                    badgeTextColor = SeoGreenText
-                )
-
-                // Feed Item 2: Agency account created
-                AdminActivityRowCard(
-                    iconRes = R.drawable.ic_admin_building_purple,
-                    iconBoxBg = Color(0xFFEEF2FF),
-                    isCircularIcon = false,
-                    title = "Agency account created",
-                    subtitle = "Mapo Arts Council • 1d ago",
-                    badgeText = "Ready",
-                    badgeBg = Color(0xFFEEF2FF),
-                    badgeTextColor = Color(0xFF5B50F6)
-                )
-
-                // Feed Item 3: Capacity warning (85%)
-                AdminActivityRowCard(
-                    iconRes = R.drawable.ic_admin_warning_amber,
-                    iconBoxBg = Color(0xFFFFFBEB),
-                    isCircularIcon = false,
-                    title = "Capacity warning (85%)",
-                    subtitle = "Seoul Culture Night • 2d ago",
-                    badgeText = "Notice",
-                    badgeBg = Color(0xFFFFFBEB),
-                    badgeTextColor = Color(0xFFB45309)
-                )
+                if (events.isEmpty()) {
+                    Text("No event activity yet.", color = AdminSlateText, fontSize = 13.sp)
+                }
+                nearlyFull.take(2).forEach { e ->
+                    AdminActivityRowCard(
+                        iconRes = R.drawable.ic_admin_warning_amber,
+                        iconBoxBg = Color(0xFFFFFBEB),
+                        isCircularIcon = false,
+                        title = "Capacity warning (${percentFilled(e)}%)",
+                        subtitle = "${e.title} · ${e.bookedCount}/${e.capacityLimit} booked",
+                        badgeText = "Notice",
+                        badgeBg = Color(0xFFFFFBEB),
+                        badgeTextColor = Color(0xFFB45309)
+                    )
+                }
+                cancelled.take(1).forEach { e ->
+                    AdminActivityRowCard(
+                        iconRes = R.drawable.ic_admin_warning_amber,
+                        iconBoxBg = Color(0xFFFEF2F2),
+                        isCircularIcon = false,
+                        title = "Event cancelled",
+                        subtitle = "${e.title} · ${e.dateLabel}",
+                        badgeText = "Cancelled",
+                        badgeBg = Color(0xFFFEF2F2),
+                        badgeTextColor = Color(0xFFB91C1C)
+                    )
+                }
+                drafts.take(1).forEach { e ->
+                    AdminActivityRowCard(
+                        iconRes = R.drawable.ic_admin_building_purple,
+                        iconBoxBg = Color(0xFFEEF2FF),
+                        isCircularIcon = false,
+                        title = "Draft not published yet",
+                        subtitle = "${e.title} · ${e.dateLabel}",
+                        badgeText = "Draft",
+                        badgeBg = Color(0xFFEEF2FF),
+                        badgeTextColor = Color(0xFF5B50F6)
+                    )
+                }
+                live.take(2).forEach { e ->
+                    AdminActivityRowCard(
+                        iconRes = R.drawable.ic_notif_check,
+                        iconBoxBg = SeoGreenBg,
+                        isCircularIcon = true,
+                        title = "Event live",
+                        subtitle = "${e.title} · ${e.dateLabel}",
+                        badgeText = "Live",
+                        badgeBg = SeoGreenBg,
+                        badgeTextColor = SeoGreenText
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(28.dp))
@@ -543,7 +569,9 @@ private fun AdminActivityRowCard(
                         color = AdminSlateText,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Normal,
-                        lineHeight = 16.sp
+                        lineHeight = 16.sp,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                     )
                 }
             }
@@ -715,8 +743,8 @@ fun AdminConsoleScreen(
                 visibleEvents.isEmpty() -> item { Text("No events found.", color = AdminSlateText) }
                 else -> items(visibleEvents, key = { it.id }) { event ->
                     AdminConsoleEventCard(
-                        title = event.title,
-                        dateVenue = listOf(event.dateRangeText, event.venueName).joinToString(" · "),
+                        title = translatedText(event.title),
+                        dateVenue = listOf(event.dateRangeText, translatedText(event.venueName)).joinToString(" · "),
                         thumbnailRes = event.thumbnailRes,
                         tags = listOf(
                             Triple(event.admissionMode, SeoPrimary, SeoPrimaryLight),
@@ -1429,6 +1457,11 @@ private fun AdminAgencyCard(
     onDeleteClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // Published events owned by this organizer; sample agencies keep their sample number.
+    val activeEvents = if (agency.id.startsWith("agency_")) agency.activeEventsCount else
+        OrganizerRepository.allOrganizerEvents.count {
+            it.organizerId == agency.id && it.status == OrganizerEventStatus.PUBLISHED
+        }
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
@@ -1495,7 +1528,7 @@ private fun AdminAgencyCard(
                             .padding(horizontal = 11.dp, vertical = 3.dp)
                     ) {
                         Text(
-                            text = "${agency.activeEventsCount} Active events",
+                            text = "$activeEvents Active event${if (activeEvents == 1) "" else "s"}",
                             color = agency.badgeTextColor,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,

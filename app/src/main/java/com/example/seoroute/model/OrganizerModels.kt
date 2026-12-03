@@ -89,7 +89,11 @@ data class OrganizerEventItem(
     @DrawableRes val thumbnailRes: Int,
     @DrawableRes val coverPreviewRes: Int = R.drawable.org_cover_preview,
     val category: String = VibeCategory.FESTIVAL.label,
-    val organizerId: String? = null
+    val organizerId: String? = null,
+    // Set from the API or the address search; sent back on create/edit so the event has a map location.
+    val district: String? = null,
+    val latitude: Double? = null,
+    val longitude: Double? = null
 ) {
     val summaryMetaText: String
         get() = "$dateLabel · $bookedCount/$capacityLimit booked"
@@ -394,10 +398,9 @@ object OrganizerRepository {
             if (orgs.isNotEmpty()) {
                 allOrganizersList.clear()
                 allOrganizersList.addAll(orgs)
-                orgs.forEachIndexed { idx, dto ->
-                    adminAgenciesList.removeAll {
-                        it.id.startsWith("agency_") && it.name.equals(dto.name, ignoreCase = true)
-                    }
+                // Real organizers arrived: drop the offline sample agencies.
+                adminAgenciesList.removeAll { it.id.startsWith("agency_") }
+                orgs.forEach { dto ->
                     if (adminAgenciesList.none { it.name.equals(dto.name, ignoreCase = true) || it.id == dto.id }) {
                         val monogram = dto.name.split(" ")
                             .filter { it.isNotBlank() }
@@ -410,7 +413,7 @@ object OrganizerRepository {
                                 monogram = monogram,
                                 name = dto.name,
                                 supportEmail = dto.supportEmail,
-                                activeEventsCount = 4 + (idx * 2),
+                                activeEventsCount = 0, // counted from synced events when shown
                                 avatarBgColor = Color(0xFFEEF2FF),
                                 avatarBorderColor = Color(0xFFE0E7FF),
                                 avatarTextColor = Color(0xFF4F46E5),
