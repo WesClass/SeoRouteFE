@@ -31,6 +31,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,6 +60,7 @@ import com.example.seoroute.ui.theme.SeoSurface
 import com.example.seoroute.ui.theme.SeoTextPrimary
 import com.example.seoroute.ui.theme.SeoTextSecondary
 import java.text.NumberFormat
+import kotlinx.coroutines.launch
 import java.time.format.DateTimeFormatter
 
 // Public Event Detail
@@ -101,7 +103,26 @@ fun EventDetailScreen(
     onActionClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    var isSaved by remember { mutableStateOf(false) }
+    val isSaved = SampleEvents.savedEvents.any { it.id == event.id }
+    var saving by remember { mutableStateOf(false) }
+    var saveError by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val toggleSave: () -> Unit = {
+        if (!saving) {
+            saving = true
+            saveError = null
+            scope.launch {
+                val wasSaved = isSaved
+                val result = if (wasSaved) SeoRouteApiClient.removeInterest(event.id)
+                else SeoRouteApiClient.addInterest(event.id).map { }
+                result.onSuccess {
+                    if (wasSaved) SampleEvents.savedEvents.removeAll { it.id == event.id }
+                    else SampleEvents.savedEvents.add(event)
+                }.onFailure { saveError = it.message ?: "Could not save this event." }
+                saving = false
+            }
+        }
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -114,6 +135,14 @@ fun EventDetailScreen(
                     .navigationBarsPadding()
             ) {
                 HorizontalDivider(thickness = 1.dp, color = SeoBorder)
+                saveError?.let {
+                    Text(
+                        text = it,
+                        color = Color(0xFFFF745D),
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp)
+                    )
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -176,7 +205,7 @@ fun EventDetailScreen(
                         iconRes = R.drawable.ic_detail_heart,
                         contentDescription = "Save event",
                         tint = if (isSaved) SeoPrimary else SeoTextPrimary,
-                        onClick = { isSaved = !isSaved }
+                        onClick = toggleSave
                     )
                 }
 
