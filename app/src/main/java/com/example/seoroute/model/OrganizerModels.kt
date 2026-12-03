@@ -89,7 +89,11 @@ data class OrganizerEventItem(
     @DrawableRes val thumbnailRes: Int,
     @DrawableRes val coverPreviewRes: Int = R.drawable.org_cover_preview,
     val category: String = VibeCategory.FESTIVAL.label,
-    val organizerId: String? = null
+    val organizerId: String? = null,
+    // Set from the API or the address search; sent back on create/edit so the event has a map location.
+    val district: String? = null,
+    val latitude: Double? = null,
+    val longitude: Double? = null
 ) {
     val summaryMetaText: String
         get() = "$dateLabel · $bookedCount/$capacityLimit booked"
