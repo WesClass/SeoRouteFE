@@ -13,6 +13,7 @@ SeoRoute is an Android app for discovering events in Seoul, reserving tickets, a
 
 ### Recent frontend updates
 
+- Email/password sign-in uses Firebase Authentication. Firebase checks the password, and the app exchanges the Firebase ID token at `/auth/sync`, the same route as Google sign-in. **Create account** creates a Firebase user and sends a verification email. **Forgot password?** sends a Firebase reset email. The backend rejects unverified addresses, so sign-in resends the verification link and asks the user to verify first.
 - The Music, Arts, Festival, and Outdoors cards on Discover open Explore with the matching category selected.
 - Explore uses the backend for search, filters, sorting, pagination, and the matching event count. It shows empty and error states, with a retry action for failed requests.
 - The shared event card in Discover, Explore, and Saved leaves more space between the date and location line and the admission badge. Cards can grow when titles wrap.
@@ -21,7 +22,9 @@ SeoRoute is an Android app for discovering events in Seoul, reserving tickets, a
 
 ## To-dos
 - [x] Wire Google sign-in to Firebase and exchange the Firebase ID token through `/auth/sync`.
-- [x] Verify Google sign-in, role routing, and sign-out on a device. Firebase email/password sign-in and signup are pending.
+- [x] Verify Google sign-in, role routing, and sign-out on a device.
+- [x] Firebase email/password sign-in, signup with email verification, and password reset.
+- [ ] Verify email/password sign-in for each demo role on a device, using the shared test password. Ask the backend team to set `DEV_AUTH_ENABLED=false` on the demo server before the presentation.
 - [x] Integrate CameraX and ML Kit for QR scanning and online check-in. The app shows success only when the backend accepts the scan.
 - [ ] Test the full flow on devices. Sign in → book a free or simulated paid ticket → open My Tickets → scan the QR → verify check-in. Also test expired and already-used tickets, failed bookings, and a staff account after access is granted or removed.
 - [ ] Organizer Overview: Replace the hardcoded 142 with an API-backed reservation total. Decide whether the metric counts current bookings, checked-in attendees, or all-time reservations.
@@ -37,7 +40,7 @@ SeoRoute is an Android app for discovering events in Seoul, reserving tickets, a
 - **Android UI** — Kotlin, Jetpack Compose, and Material 3. Minimum SDK 34, compile and target SDK 37.
 - **Networking and sessions** — Retrofit, OkHttp, Kotlin coroutines, JSON mapping, and AndroidX DataStore for the backend session.
 - **Ticket QR** - ZXing Core for encoding, HMAC-SHA256 for rotating ticket tokens, and CameraX with bundled ML Kit Barcode Scanning for decoding.
-- **Firebase** - Google sign-in uses Android Credential Manager and Firebase Authentication. Firebase Cloud Messaging is wired up for event updates, with device testing pending.
+- **Firebase** - Email/password and Google sign-in use Firebase Authentication. Google sign-in goes through Android Credential Manager. Firebase Cloud Messaging is wired up for event updates, with device testing pending.
 - **Build** — Gradle Kotlin DSL, the Gradle wrapper, and a version catalog.
 
 ## Project structure
@@ -75,9 +78,9 @@ Outdoor event details show the last weather check, rain risk, and any available 
 
 The configured API base URL is [`https://api.smbgarasibmw.my.id/api/v1/`](https://api.smbgarasibmw.my.id/api/v1/), set in [`app/build.gradle.kts`](app/build.gradle.kts). [`SeoRouteRetrofitService.kt`](app/src/main/java/com/example/seoroute/network/SeoRouteRetrofitService.kt) declares the routes, and [`SeoRouteApiClient.kt`](app/src/main/java/com/example/seoroute/network/SeoRouteApiClient.kt) attaches the backend bearer token and maps responses to app models.
 
-**Continue with Google** signs in with Firebase and sends the Firebase ID token to `/auth/sync`. The app stores the SeoRoute session and uses the role returned by the backend. Google sign-in errors appear on the sign-in screen.
+**Sign in** (email/password) and **Continue with Google** both sign in with Firebase and send the Firebase ID token to `/auth/sync`. The password never reaches the SeoRoute backend. The app stores the SeoRoute session and uses the role returned by the backend. Sign-in errors appear on the sign-in screen. New accounts start as attendees. The demo chips fill only the email. The shared test password is kept out of the repository, so ask the backend team for it.
 
-Debug builds also show a separate **Dev sign-in** option for QA. It uses `/auth/dev` when available and can fall back to a local demo account. Endpoint payloads and server behavior are documented in the backend repository.
+Debug builds also show a small **Dev sign-in (QA only)** link. It uses `/auth/dev`, which does not check the password, and can fall back to a local demo account. Release builds hide it, and the server accepts it only while `DEV_AUTH_ENABLED=true`. Endpoint payloads and server behavior are documented in the backend repository.
 
 ### Push notification QA
 
