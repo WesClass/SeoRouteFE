@@ -4,6 +4,11 @@ import android.Manifest
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -280,510 +285,517 @@ fun SeoRouteApp(
         }
     }
 
-    when (val destination = currentDestination) {
-        is SeoRouteDestination.Welcome -> {
-            WelcomeScreen(
-                onGetStartedClick = {
-                    currentDestination = SeoRouteDestination.CreateAccount
-                },
-                onSignInClick = {
-                    currentDestination = SeoRouteDestination.SignIn
-                },
-                modifier = modifier
-            )
-        }
+    // Fade between screens; each screen draws its own bottom bar, so a slide would move it.
+    AnimatedContent(
+        targetState = currentDestination,
+        transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(180)) },
+        label = "screen"
+    ) { screen ->
+        when (val destination = screen) {
+            is SeoRouteDestination.Welcome -> {
+                WelcomeScreen(
+                    onGetStartedClick = {
+                        currentDestination = SeoRouteDestination.CreateAccount
+                    },
+                    onSignInClick = {
+                        currentDestination = SeoRouteDestination.SignIn
+                    },
+                    modifier = modifier
+                )
+            }
 
-        is SeoRouteDestination.SignIn -> {
-            SignInScreen(
-                onSignInSuccess = {
-                    selectedNavTab = NavTab.DISCOVER
-                    currentDestination = SeoRouteDestination.Discover
-                },
-                onOrganizerSignInSuccess = {
-                    currentDestination = SeoRouteDestination.OrganizerDashboard
-                },
-                onTicketingSignInSuccess = {
-                    currentDestination = SeoRouteDestination.AttendeeManagement(
-                        eventTitle = OrganizerRepository.getCurrentAssignedEvent().title
-                    )
-                },
-                onAdminSignInSuccess = {
-                    currentDestination = SeoRouteDestination.AdminOverview
-                },
-                onCreateAccountClick = {
-                    currentDestination = SeoRouteDestination.CreateAccount
-                },
-                onForgotPasswordClick = {
-                    currentDestination = SeoRouteDestination.ForgotPassword
-                },
-                modifier = modifier
-            )
-        }
-
-        is SeoRouteDestination.ForgotPassword -> {
-            ForgotPasswordScreen(
-                onResetPasswordClick = {
-                    currentDestination = SeoRouteDestination.SignIn
-                },
-                onBackToSignInClick = {
-                    currentDestination = SeoRouteDestination.SignIn
-                },
-                modifier = modifier
-            )
-        }
-
-        is SeoRouteDestination.CreateAccount -> {
-            CreateAccountScreen(
-                onGoogleSignInSuccess = { user ->
-                    selectedNavTab = NavTab.DISCOVER
-                    currentDestination = when {
-                        user.isAdmin -> SeoRouteDestination.AdminOverview
-                        user.isTicketingStaffOnly -> SeoRouteDestination.AttendeeManagement(
+            is SeoRouteDestination.SignIn -> {
+                SignInScreen(
+                    onSignInSuccess = {
+                        selectedNavTab = NavTab.DISCOVER
+                        currentDestination = SeoRouteDestination.Discover
+                    },
+                    onOrganizerSignInSuccess = {
+                        currentDestination = SeoRouteDestination.OrganizerDashboard
+                    },
+                    onTicketingSignInSuccess = {
+                        currentDestination = SeoRouteDestination.AttendeeManagement(
                             eventTitle = OrganizerRepository.getCurrentAssignedEvent().title
                         )
-                        user.isOrganizer -> SeoRouteDestination.OrganizerDashboard
-                        else -> SeoRouteDestination.Discover
-                    }
-                },
-                onCreateAccountSuccess = {
-                    selectedNavTab = NavTab.DISCOVER
-                    currentDestination = SeoRouteDestination.Discover
-                },
-                onSignInClick = {
-                    currentDestination = SeoRouteDestination.SignIn
-                },
-                modifier = modifier
-            )
-        }
+                    },
+                    onAdminSignInSuccess = {
+                        currentDestination = SeoRouteDestination.AdminOverview
+                    },
+                    onCreateAccountClick = {
+                        currentDestination = SeoRouteDestination.CreateAccount
+                    },
+                    onForgotPasswordClick = {
+                        currentDestination = SeoRouteDestination.ForgotPassword
+                    },
+                    modifier = modifier
+                )
+            }
 
-        is SeoRouteDestination.Discover -> {
-            DiscoverScreen(
-                selectedVibe = selectedVibe,
-                selectedNavTab = selectedNavTab,
-                onVibeClick = { vibe ->
-                    selectedVibe = vibe
-                    currentDestination = SeoRouteDestination.Explore(initialCategory = vibe)
-                },
-                onSearchClick = {
-                    currentDestination = SeoRouteDestination.Explore(showFilterModal = false)
-                },
-                onSeeAllClick = {
-                    currentDestination = SeoRouteDestination.Explore(showFilterModal = false)
-                },
-                onEventClick = navigateToEventDetail,
-                onNavTabSelected = handleBottomNavTabSelected,
-                onNotificationsClick = {
-                    currentDestination = SeoRouteDestination.Notifications
-                },
-                modifier = modifier
-            )
-        }
+            is SeoRouteDestination.ForgotPassword -> {
+                ForgotPasswordScreen(
+                    onResetPasswordClick = {
+                        currentDestination = SeoRouteDestination.SignIn
+                    },
+                    onBackToSignInClick = {
+                        currentDestination = SeoRouteDestination.SignIn
+                    },
+                    modifier = modifier
+                )
+            }
 
-        is SeoRouteDestination.Explore -> {
-            ExploreEventsScreen(
-                showFilterOverlay = destination.showFilterModal,
-                initialCategory = destination.initialCategory,
-                onToggleFilterOverlay = { show ->
-                    currentDestination = destination.copy(showFilterModal = show)
-                },
-                selectedNavTab = selectedNavTab,
-                onNavTabSelected = handleBottomNavTabSelected,
-                onBackClick = {
-                    currentDestination = SeoRouteDestination.Discover
-                },
-                onEventClick = navigateToEventDetail,
-                modifier = modifier
-            )
-        }
+            is SeoRouteDestination.CreateAccount -> {
+                CreateAccountScreen(
+                    onGoogleSignInSuccess = { user ->
+                        selectedNavTab = NavTab.DISCOVER
+                        currentDestination = when {
+                            user.isAdmin -> SeoRouteDestination.AdminOverview
+                            user.isTicketingStaffOnly -> SeoRouteDestination.AttendeeManagement(
+                                eventTitle = OrganizerRepository.getCurrentAssignedEvent().title
+                            )
+                            user.isOrganizer -> SeoRouteDestination.OrganizerDashboard
+                            else -> SeoRouteDestination.Discover
+                        }
+                    },
+                    onCreateAccountSuccess = {
+                        selectedNavTab = NavTab.DISCOVER
+                        currentDestination = SeoRouteDestination.Discover
+                    },
+                    onSignInClick = {
+                        currentDestination = SeoRouteDestination.SignIn
+                    },
+                    modifier = modifier
+                )
+            }
 
-        is SeoRouteDestination.PublicEventDetail -> {
-            PublicEventDetailScreen(
-                event = destination.event,
-                onBackClick = {
-                    currentDestination = previousListDestination
-                },
-                onActionClick = {
-                    currentDestination = SeoRouteDestination.ConfirmBooking(destination.event)
-                },
-                modifier = modifier
-            )
-        }
+            is SeoRouteDestination.Discover -> {
+                DiscoverScreen(
+                    selectedVibe = selectedVibe,
+                    selectedNavTab = selectedNavTab,
+                    onVibeClick = { vibe ->
+                        selectedVibe = vibe
+                        currentDestination = SeoRouteDestination.Explore(initialCategory = vibe)
+                    },
+                    onSearchClick = {
+                        currentDestination = SeoRouteDestination.Explore(showFilterModal = false)
+                    },
+                    onSeeAllClick = {
+                        currentDestination = SeoRouteDestination.Explore(showFilterModal = false)
+                    },
+                    onEventClick = navigateToEventDetail,
+                    onNavTabSelected = handleBottomNavTabSelected,
+                    onNotificationsClick = {
+                        currentDestination = SeoRouteDestination.Notifications
+                    },
+                    modifier = modifier
+                )
+            }
 
-        is SeoRouteDestination.ManagedEventDetail -> {
-            ManagedEventDetailScreen(
-                event = destination.event,
-                onBackClick = {
-                    currentDestination = previousListDestination
-                },
-                onActionClick = {
-                    currentDestination = SeoRouteDestination.ConfirmBooking(destination.event)
-                },
-                modifier = modifier
-            )
-        }
+            is SeoRouteDestination.Explore -> {
+                ExploreEventsScreen(
+                    showFilterOverlay = destination.showFilterModal,
+                    initialCategory = destination.initialCategory,
+                    onToggleFilterOverlay = { show ->
+                        currentDestination = destination.copy(showFilterModal = show)
+                    },
+                    selectedNavTab = selectedNavTab,
+                    onNavTabSelected = handleBottomNavTabSelected,
+                    onBackClick = {
+                        currentDestination = SeoRouteDestination.Discover
+                    },
+                    onEventClick = navigateToEventDetail,
+                    modifier = modifier
+                )
+            }
 
-        is SeoRouteDestination.ConfirmBooking -> {
-            var submitting by remember(destination.event.id) { mutableStateOf(false) }
-            var bookingError by remember(destination.event.id) { mutableStateOf<String?>(null) }
-            ConfirmBookingScreen(
-                event = destination.event,
-                submitting = submitting,
-                bookingError = bookingError,
-                onBackClick = {
-                    currentDestination = if (destination.event.detailType == EventDetailType.MANAGED) {
-                        SeoRouteDestination.ManagedEventDetail(destination.event)
-                    } else {
-                        SeoRouteDestination.PublicEventDetail(destination.event)
-                    }
-                },
-                onConfirmBooking = {
-                    if (submitting) return@ConfirmBookingScreen
-                    submitting = true
-                    bookingError = null
-                    coroutineScope.launch {
-                        val evt = destination.event
-                        val result = if (evt.admissionType == "Free open") {
-                            SeoRouteApiClient.addInterest(evt.id).map { evt }
+            is SeoRouteDestination.PublicEventDetail -> {
+                PublicEventDetailScreen(
+                    event = destination.event,
+                    onBackClick = {
+                        currentDestination = previousListDestination
+                    },
+                    onActionClick = {
+                        currentDestination = SeoRouteDestination.ConfirmBooking(destination.event)
+                    },
+                    modifier = modifier
+                )
+            }
+
+            is SeoRouteDestination.ManagedEventDetail -> {
+                ManagedEventDetailScreen(
+                    event = destination.event,
+                    onBackClick = {
+                        currentDestination = previousListDestination
+                    },
+                    onActionClick = {
+                        currentDestination = SeoRouteDestination.ConfirmBooking(destination.event)
+                    },
+                    modifier = modifier
+                )
+            }
+
+            is SeoRouteDestination.ConfirmBooking -> {
+                var submitting by remember(destination.event.id) { mutableStateOf(false) }
+                var bookingError by remember(destination.event.id) { mutableStateOf<String?>(null) }
+                ConfirmBookingScreen(
+                    event = destination.event,
+                    submitting = submitting,
+                    bookingError = bookingError,
+                    onBackClick = {
+                        currentDestination = if (destination.event.detailType == EventDetailType.MANAGED) {
+                            SeoRouteDestination.ManagedEventDetail(destination.event)
                         } else {
-                            SeoRouteApiClient.bookEvent(
-                                eventId = evt.id,
-                                isPaid = !evt.isFree
-                            ).map { it.event }
+                            SeoRouteDestination.PublicEventDetail(destination.event)
                         }
-                        result.onSuccess { bookedEvent ->
-                            SampleEvents.syncFromBackend()
-                            if (currentDestination == destination) {
-                                currentDestination = SeoRouteDestination.BookingSuccess(bookedEvent)
+                    },
+                    onConfirmBooking = {
+                        if (submitting) return@ConfirmBookingScreen
+                        submitting = true
+                        bookingError = null
+                        coroutineScope.launch {
+                            val evt = destination.event
+                            val result = if (evt.admissionType == "Free open") {
+                                SeoRouteApiClient.addInterest(evt.id).map { evt }
+                            } else {
+                                SeoRouteApiClient.bookEvent(
+                                    eventId = evt.id,
+                                    isPaid = !evt.isFree
+                                ).map { it.event }
                             }
-                        }.onFailure {
-                            bookingError = it.message ?: "Could not confirm the booking."
-                        }
-                        submitting = false
-                    }
-                },
-                modifier = modifier
-            )
-        }
-
-        is SeoRouteDestination.BookingSuccess -> {
-            BookingSuccessScreen(
-                event = destination.event,
-                onViewMyTicketClick = {
-                    currentDestination = SeoRouteDestination.DigitalTicket(destination.event)
-                },
-                onBackToDiscoverClick = {
-                    selectedNavTab = NavTab.DISCOVER
-                    currentDestination = SeoRouteDestination.Discover
-                },
-                modifier = modifier
-            )
-        }
-
-        is SeoRouteDestination.MyTickets -> {
-            MyTicketsScreen(
-                selectedNavTab = NavTab.TICKETS,
-                onNavTabSelected = handleBottomNavTabSelected,
-                onViewDigitalTicketClick = { event ->
-                    currentDestination = SeoRouteDestination.DigitalTicket(event)
-                },
-                modifier = modifier
-            )
-        }
-
-        is SeoRouteDestination.DigitalTicket -> {
-            DigitalTicketScreen(
-                event = destination.event,
-                onBackClick = {
-                    selectedNavTab = NavTab.TICKETS
-                    currentDestination = SeoRouteDestination.MyTickets
-                },
-                onDoneClick = {
-                    selectedNavTab = NavTab.TICKETS
-                    currentDestination = SeoRouteDestination.MyTickets
-                },
-                modifier = modifier
-            )
-        }
-
-        is SeoRouteDestination.SavedEvents -> {
-            SavedEventsScreen(
-                selectedNavTab = NavTab.SAVED,
-                onNavTabSelected = handleBottomNavTabSelected,
-                onEventClick = navigateToEventDetail,
-                onFilterClick = {
-                    selectedNavTab = NavTab.DISCOVER
-                    currentDestination = SeoRouteDestination.Explore(showFilterModal = true)
-                },
-                modifier = modifier
-            )
-        }
-
-        is SeoRouteDestination.Notifications -> {
-            NotificationsScreen(
-                selectedNavTab = null,
-                onNavTabSelected = handleBottomNavTabSelected,
-                onViewUpdateClick = {
-                    navigateToEventDetail(SampleEvents.autumnGardenWalk)
-                },
-                onReservationNotificationClick = {
-                    selectedNavTab = NavTab.TICKETS
-                    currentDestination = SeoRouteDestination.MyTickets
-                },
-                modifier = modifier
-            )
-        }
-
-        is SeoRouteDestination.UserProfile -> {
-            UserProfileScreen(
-                selectedNavTab = NavTab.PROFILE,
-                onNavTabSelected = handleBottomNavTabSelected,
-                onMyReservationsClick = {
-                    selectedNavTab = NavTab.TICKETS
-                    currentDestination = SeoRouteDestination.MyTickets
-                },
-                onNotificationsClick = {
-                    currentDestination = SeoRouteDestination.Notifications
-                },
-                onOrganizerStudioClick = null,
-                onSignOutClick = {
-                    currentDestination = SeoRouteDestination.SignIn
-                },
-                modifier = modifier
-            )
-        }
-
-        is SeoRouteDestination.OrganizerDashboard -> {
-            OrganizerDashboardScreen(
-                selectedNavTab = OrganizerNavTab.OVERVIEW,
-                onNavTabSelected = handleOrganizerNavTabSelected,
-                onCreateEventClick = {
-                    previousOrganizerDestination = SeoRouteDestination.OrganizerDashboard
-                    currentDestination = SeoRouteDestination.OrganizerCreateEditEvent(
-                        OrganizerRepository.createDefaultNewEvent()
-                    )
-                },
-                onScanTicketClick = {
-                    currentDestination = SeoRouteDestination.CheckInScanner
-                },
-                onSeeAllEventsClick = {
-                    currentDestination = SeoRouteDestination.OrganizerViewEvents
-                },
-                onEditEventClick = { event ->
-                    previousOrganizerDestination = SeoRouteDestination.OrganizerDashboard
-                    currentDestination = SeoRouteDestination.OrganizerCreateEditEvent(event)
-                },
-                onSignOutClick = {
-                    currentDestination = SeoRouteDestination.SignIn
-                },
-                modifier = modifier
-            )
-        }
-
-        is SeoRouteDestination.OrganizerViewEvents -> {
-            OrganizerViewEventsScreen(
-                selectedNavTab = OrganizerNavTab.EVENTS,
-                onNavTabSelected = handleOrganizerNavTabSelected,
-                onEditEventClick = { event ->
-                    previousOrganizerDestination = SeoRouteDestination.OrganizerViewEvents
-                    currentDestination = SeoRouteDestination.OrganizerCreateEditEvent(event)
-                },
-                modifier = modifier
-            )
-        }
-
-        is SeoRouteDestination.OrganizerCreateEditEvent -> {
-            var saving by remember(destination.event.id) { mutableStateOf(false) }
-            var saveError by remember(destination.event.id) { mutableStateOf<String?>(null) }
-            val fromAdmin = previousOrganizerDestination == SeoRouteDestination.AdminConsole
-            CreateEditEventScreen(
-                initialEvent = destination.event,
-                saving = saving,
-                saveError = saveError,
-                onBackClick = {
-                    currentDestination = previousOrganizerDestination
-                },
-                onSaveAndPublish = { savedEvent ->
-                    val isNew = savedEvent.id.startsWith("org_new_")
-                    when {
-                        fromAdmin && isNew -> saveError = "Creating events as an admin requires backend support."
-                        !fromAdmin && !isNew && savedEvent.id.startsWith("org_") -> {
-                            OrganizerRepository.saveOrUpdateEvent(savedEvent)
-                            currentDestination = SeoRouteDestination.OrganizerViewEvents
-                        }
-                        !saving -> {
-                            saving = true
-                            saveError = null
-                            coroutineScope.launch {
-                                val result = if (isNew) SeoRouteApiClient.createOrganizerEvent(savedEvent)
-                                else SeoRouteApiClient.updateOrganizerEvent(savedEvent)
-                                saving = false
-                                result.onSuccess {
-                                    if (currentDestination == destination) {
-                                        currentDestination = if (fromAdmin) SeoRouteDestination.AdminConsole
-                                        else SeoRouteDestination.OrganizerViewEvents
-                                    }
-                                    if (!fromAdmin) OrganizerRepository.syncFromBackend()
-                                    SampleEvents.syncFromBackend()
-                                }.onFailure { saveError = it.message ?: "Could not save the event." }
+                            result.onSuccess { bookedEvent ->
+                                SampleEvents.syncFromBackend()
+                                if (currentDestination == destination) {
+                                    currentDestination = SeoRouteDestination.BookingSuccess(bookedEvent)
+                                }
+                            }.onFailure {
+                                bookingError = it.message ?: "Could not confirm the booking."
                             }
+                            submitting = false
                         }
-                        else -> Unit
-                    }
-                },
-                onCancelEvent = { eventId, reason ->
-                    if (!saving) {
-                        if (eventId.startsWith("org_")) {
-                            OrganizerRepository.deleteEvent(eventId)
-                            currentDestination = previousOrganizerDestination
-                        } else {
-                            saving = true
-                            saveError = null
-                            val account = AuthRepository.currentUser.value
-                            val session = SeoRouteApiClient.accessToken
-                            coroutineScope.launch {
-                                SeoRouteApiClient.cancelOrganizerEvent(eventId, reason)
-                                    .onSuccess { cancelled ->
-                                        if (AuthRepository.currentUser.value !== account ||
-                                            SeoRouteApiClient.accessToken != session
-                                        ) return@onSuccess
-                                        if (!fromAdmin && cancelled.organizerId == account?.organizerId) {
-                                            OrganizerRepository.saveOrUpdateEvent(cancelled)
-                                        }
+                    },
+                    modifier = modifier
+                )
+            }
+
+            is SeoRouteDestination.BookingSuccess -> {
+                BookingSuccessScreen(
+                    event = destination.event,
+                    onViewMyTicketClick = {
+                        currentDestination = SeoRouteDestination.DigitalTicket(destination.event)
+                    },
+                    onBackToDiscoverClick = {
+                        selectedNavTab = NavTab.DISCOVER
+                        currentDestination = SeoRouteDestination.Discover
+                    },
+                    modifier = modifier
+                )
+            }
+
+            is SeoRouteDestination.MyTickets -> {
+                MyTicketsScreen(
+                    selectedNavTab = NavTab.TICKETS,
+                    onNavTabSelected = handleBottomNavTabSelected,
+                    onViewDigitalTicketClick = { event ->
+                        currentDestination = SeoRouteDestination.DigitalTicket(event)
+                    },
+                    modifier = modifier
+                )
+            }
+
+            is SeoRouteDestination.DigitalTicket -> {
+                DigitalTicketScreen(
+                    event = destination.event,
+                    onBackClick = {
+                        selectedNavTab = NavTab.TICKETS
+                        currentDestination = SeoRouteDestination.MyTickets
+                    },
+                    onDoneClick = {
+                        selectedNavTab = NavTab.TICKETS
+                        currentDestination = SeoRouteDestination.MyTickets
+                    },
+                    modifier = modifier
+                )
+            }
+
+            is SeoRouteDestination.SavedEvents -> {
+                SavedEventsScreen(
+                    selectedNavTab = NavTab.SAVED,
+                    onNavTabSelected = handleBottomNavTabSelected,
+                    onEventClick = navigateToEventDetail,
+                    onFilterClick = {
+                        selectedNavTab = NavTab.DISCOVER
+                        currentDestination = SeoRouteDestination.Explore(showFilterModal = true)
+                    },
+                    modifier = modifier
+                )
+            }
+
+            is SeoRouteDestination.Notifications -> {
+                NotificationsScreen(
+                    selectedNavTab = null,
+                    onNavTabSelected = handleBottomNavTabSelected,
+                    onViewUpdateClick = {
+                        navigateToEventDetail(SampleEvents.autumnGardenWalk)
+                    },
+                    onReservationNotificationClick = {
+                        selectedNavTab = NavTab.TICKETS
+                        currentDestination = SeoRouteDestination.MyTickets
+                    },
+                    modifier = modifier
+                )
+            }
+
+            is SeoRouteDestination.UserProfile -> {
+                UserProfileScreen(
+                    selectedNavTab = NavTab.PROFILE,
+                    onNavTabSelected = handleBottomNavTabSelected,
+                    onMyReservationsClick = {
+                        selectedNavTab = NavTab.TICKETS
+                        currentDestination = SeoRouteDestination.MyTickets
+                    },
+                    onNotificationsClick = {
+                        currentDestination = SeoRouteDestination.Notifications
+                    },
+                    onOrganizerStudioClick = null,
+                    onSignOutClick = {
+                        currentDestination = SeoRouteDestination.SignIn
+                    },
+                    modifier = modifier
+                )
+            }
+
+            is SeoRouteDestination.OrganizerDashboard -> {
+                OrganizerDashboardScreen(
+                    selectedNavTab = OrganizerNavTab.OVERVIEW,
+                    onNavTabSelected = handleOrganizerNavTabSelected,
+                    onCreateEventClick = {
+                        previousOrganizerDestination = SeoRouteDestination.OrganizerDashboard
+                        currentDestination = SeoRouteDestination.OrganizerCreateEditEvent(
+                            OrganizerRepository.createDefaultNewEvent()
+                        )
+                    },
+                    onScanTicketClick = {
+                        currentDestination = SeoRouteDestination.CheckInScanner
+                    },
+                    onSeeAllEventsClick = {
+                        currentDestination = SeoRouteDestination.OrganizerViewEvents
+                    },
+                    onEditEventClick = { event ->
+                        previousOrganizerDestination = SeoRouteDestination.OrganizerDashboard
+                        currentDestination = SeoRouteDestination.OrganizerCreateEditEvent(event)
+                    },
+                    onSignOutClick = {
+                        currentDestination = SeoRouteDestination.SignIn
+                    },
+                    modifier = modifier
+                )
+            }
+
+            is SeoRouteDestination.OrganizerViewEvents -> {
+                OrganizerViewEventsScreen(
+                    selectedNavTab = OrganizerNavTab.EVENTS,
+                    onNavTabSelected = handleOrganizerNavTabSelected,
+                    onEditEventClick = { event ->
+                        previousOrganizerDestination = SeoRouteDestination.OrganizerViewEvents
+                        currentDestination = SeoRouteDestination.OrganizerCreateEditEvent(event)
+                    },
+                    modifier = modifier
+                )
+            }
+
+            is SeoRouteDestination.OrganizerCreateEditEvent -> {
+                var saving by remember(destination.event.id) { mutableStateOf(false) }
+                var saveError by remember(destination.event.id) { mutableStateOf<String?>(null) }
+                val fromAdmin = previousOrganizerDestination == SeoRouteDestination.AdminConsole
+                CreateEditEventScreen(
+                    initialEvent = destination.event,
+                    saving = saving,
+                    saveError = saveError,
+                    onBackClick = {
+                        currentDestination = previousOrganizerDestination
+                    },
+                    onSaveAndPublish = { savedEvent ->
+                        val isNew = savedEvent.id.startsWith("org_new_")
+                        when {
+                            fromAdmin && isNew -> saveError = "Creating events as an admin requires backend support."
+                            !fromAdmin && !isNew && savedEvent.id.startsWith("org_") -> {
+                                OrganizerRepository.saveOrUpdateEvent(savedEvent)
+                                currentDestination = SeoRouteDestination.OrganizerViewEvents
+                            }
+                            !saving -> {
+                                saving = true
+                                saveError = null
+                                coroutineScope.launch {
+                                    val result = if (isNew) SeoRouteApiClient.createOrganizerEvent(savedEvent)
+                                    else SeoRouteApiClient.updateOrganizerEvent(savedEvent)
+                                    saving = false
+                                    result.onSuccess {
                                         if (currentDestination == destination) {
-                                            currentDestination = previousOrganizerDestination
+                                            currentDestination = if (fromAdmin) SeoRouteDestination.AdminConsole
+                                            else SeoRouteDestination.OrganizerViewEvents
                                         }
                                         if (!fromAdmin) OrganizerRepository.syncFromBackend()
                                         SampleEvents.syncFromBackend()
-                                    }.onFailure {
-                                        saveError = it.message ?: "Could not cancel the event."
-                                    }
-                                saving = false
+                                    }.onFailure { saveError = it.message ?: "Could not save the event." }
+                                }
+                            }
+                            else -> Unit
+                        }
+                    },
+                    onCancelEvent = { eventId, reason ->
+                        if (!saving) {
+                            if (eventId.startsWith("org_")) {
+                                OrganizerRepository.deleteEvent(eventId)
+                                currentDestination = previousOrganizerDestination
+                            } else {
+                                saving = true
+                                saveError = null
+                                val account = AuthRepository.currentUser.value
+                                val session = SeoRouteApiClient.accessToken
+                                coroutineScope.launch {
+                                    SeoRouteApiClient.cancelOrganizerEvent(eventId, reason)
+                                        .onSuccess { cancelled ->
+                                            if (AuthRepository.currentUser.value !== account ||
+                                                SeoRouteApiClient.accessToken != session
+                                            ) return@onSuccess
+                                            if (!fromAdmin && cancelled.organizerId == account?.organizerId) {
+                                                OrganizerRepository.saveOrUpdateEvent(cancelled)
+                                            }
+                                            if (currentDestination == destination) {
+                                                currentDestination = previousOrganizerDestination
+                                            }
+                                            if (!fromAdmin) OrganizerRepository.syncFromBackend()
+                                            SampleEvents.syncFromBackend()
+                                        }.onFailure {
+                                            saveError = it.message ?: "Could not cancel the event."
+                                        }
+                                    saving = false
+                                }
                             }
                         }
-                    }
-                },
-                showDeleteAction = !fromAdmin,
-                modifier = modifier
-            )
-        }
+                    },
+                    showDeleteAction = !fromAdmin,
+                    modifier = modifier
+                )
+            }
 
-        is SeoRouteDestination.OrganizerProfileStaff -> {
-            OrganizerProfileStaffScreen(
-                selectedNavTab = destination.activeTab,
-                onNavTabSelected = handleOrganizerNavTabSelected,
-                onOpenScanner = { eventId ->
-                    val index = OrganizerRepository.getAvailableAssignedEvents().indexOfFirst { it.id == eventId }
-                    if (index >= 0) {
-                        OrganizerRepository.selectedTicketingEventIndex.value = index
+            is SeoRouteDestination.OrganizerProfileStaff -> {
+                OrganizerProfileStaffScreen(
+                    selectedNavTab = destination.activeTab,
+                    onNavTabSelected = handleOrganizerNavTabSelected,
+                    onOpenScanner = { eventId ->
+                        val index = OrganizerRepository.getAvailableAssignedEvents().indexOfFirst { it.id == eventId }
+                        if (index >= 0) {
+                            OrganizerRepository.selectedTicketingEventIndex.value = index
+                            currentDestination = SeoRouteDestination.CheckInScanner
+                        }
+                    },
+                    onSignOutClick = {
+                        currentDestination = SeoRouteDestination.SignIn
+                    },
+                    modifier = modifier
+                )
+            }
+
+            is SeoRouteDestination.AttendeeManagement -> {
+                AttendeeManagementScreen(
+                    eventTitle = destination.eventTitle,
+                    selectedNavTab = OrganizerNavTab.PEOPLE,
+                    onNavTabSelected = handleOrganizerNavTabSelected,
+                    onBackClick = {
+                        if (!isTicketingStaffOnly) {
+                            currentDestination = SeoRouteDestination.OrganizerDashboard
+                        }
+                    },
+                    onOpenScannerClick = {
                         currentDestination = SeoRouteDestination.CheckInScanner
-                    }
-                },
-                onSignOutClick = {
-                    currentDestination = SeoRouteDestination.SignIn
-                },
-                modifier = modifier
-            )
-        }
+                    },
+                    onSignOutClick = {
+                        currentDestination = SeoRouteDestination.SignIn
+                    },
+                    isTicketingStaffOnly = isTicketingStaffOnly,
+                    modifier = modifier
+                )
+            }
 
-        is SeoRouteDestination.AttendeeManagement -> {
-            AttendeeManagementScreen(
-                eventTitle = destination.eventTitle,
-                selectedNavTab = OrganizerNavTab.PEOPLE,
-                onNavTabSelected = handleOrganizerNavTabSelected,
-                onBackClick = {
-                    if (!isTicketingStaffOnly) {
-                        currentDestination = SeoRouteDestination.OrganizerDashboard
-                    }
-                },
-                onOpenScannerClick = {
-                    currentDestination = SeoRouteDestination.CheckInScanner
-                },
-                onSignOutClick = {
-                    currentDestination = SeoRouteDestination.SignIn
-                },
-                isTicketingStaffOnly = isTicketingStaffOnly,
-                modifier = modifier
-            )
-        }
+            is SeoRouteDestination.CheckInScanner -> {
+                CheckInScannerScreen(
+                    onBackClick = {
+                        currentDestination = SeoRouteDestination.AttendeeManagement(
+                            eventTitle = OrganizerRepository.getCurrentAssignedEvent().title
+                        )
+                    },
+                    onScanSuccess = { attendee ->
+                        val eventTitle = OrganizerRepository.getCurrentAssignedEvent().title
+                        currentDestination = SeoRouteDestination.CheckInResult(
+                            attendeeName = attendee.name,
+                            eventTitle = eventTitle
+                        )
+                    },
+                    modifier = modifier
+                )
+            }
 
-        is SeoRouteDestination.CheckInScanner -> {
-            CheckInScannerScreen(
-                onBackClick = {
-                    currentDestination = SeoRouteDestination.AttendeeManagement(
-                        eventTitle = OrganizerRepository.getCurrentAssignedEvent().title
-                    )
-                },
-                onScanSuccess = { attendee ->
-                    val eventTitle = OrganizerRepository.getCurrentAssignedEvent().title
-                    currentDestination = SeoRouteDestination.CheckInResult(
-                        attendeeName = attendee.name,
-                        eventTitle = eventTitle
-                    )
-                },
-                modifier = modifier
-            )
-        }
+            is SeoRouteDestination.CheckInResult -> {
+                CheckInResultScreen(
+                    attendeeName = destination.attendeeName,
+                    eventTitle = destination.eventTitle,
+                    onScanNextTicketClick = {
+                        currentDestination = SeoRouteDestination.CheckInScanner
+                    },
+                    onBackToAttendeesClick = {
+                        currentDestination = SeoRouteDestination.AttendeeManagement(
+                            eventTitle = destination.eventTitle
+                        )
+                    },
+                    modifier = modifier
+                )
+            }
 
-        is SeoRouteDestination.CheckInResult -> {
-            CheckInResultScreen(
-                attendeeName = destination.attendeeName,
-                eventTitle = destination.eventTitle,
-                onScanNextTicketClick = {
-                    currentDestination = SeoRouteDestination.CheckInScanner
-                },
-                onBackToAttendeesClick = {
-                    currentDestination = SeoRouteDestination.AttendeeManagement(
-                        eventTitle = destination.eventTitle
-                    )
-                },
-                modifier = modifier
-            )
-        }
+            is SeoRouteDestination.AdminOverview -> {
+                AdminOverviewScreen(
+                    selectedNavTab = AdminNavTab.OVERVIEW,
+                    onNavTabSelected = handleAdminNavTabSelected,
+                    onAddAgencyClick = {
+                        currentDestination = SeoRouteDestination.AdminManageOrganizers
+                    },
+                    onCreateEventClick = {
+                        previousOrganizerDestination = SeoRouteDestination.AdminConsole
+                        currentDestination = SeoRouteDestination.OrganizerCreateEditEvent(
+                            OrganizerRepository.createDefaultNewEvent()
+                        )
+                    },
+                    onSignOutClick = {
+                        currentDestination = SeoRouteDestination.SignIn
+                    },
+                    modifier = modifier
+                )
+            }
 
-        is SeoRouteDestination.AdminOverview -> {
-            AdminOverviewScreen(
-                selectedNavTab = AdminNavTab.OVERVIEW,
-                onNavTabSelected = handleAdminNavTabSelected,
-                onAddAgencyClick = {
-                    currentDestination = SeoRouteDestination.AdminManageOrganizers
-                },
-                onCreateEventClick = {
-                    previousOrganizerDestination = SeoRouteDestination.AdminConsole
-                    currentDestination = SeoRouteDestination.OrganizerCreateEditEvent(
-                        OrganizerRepository.createDefaultNewEvent()
-                    )
-                },
-                onSignOutClick = {
-                    currentDestination = SeoRouteDestination.SignIn
-                },
-                modifier = modifier
-            )
-        }
+            is SeoRouteDestination.AdminConsole -> {
+                AdminConsoleScreen(
+                    selectedNavTab = AdminNavTab.EVENTS,
+                    onNavTabSelected = handleAdminNavTabSelected,
+                    onCreateEventClick = {
+                        previousOrganizerDestination = SeoRouteDestination.AdminConsole
+                        currentDestination = SeoRouteDestination.OrganizerCreateEditEvent(
+                            OrganizerRepository.createDefaultNewEvent()
+                        )
+                    },
+                    onEditEventClick = { event ->
+                        previousOrganizerDestination = SeoRouteDestination.AdminConsole
+                        currentDestination = SeoRouteDestination.OrganizerCreateEditEvent(event)
+                    },
+                    modifier = modifier
+                )
+            }
 
-        is SeoRouteDestination.AdminConsole -> {
-            AdminConsoleScreen(
-                selectedNavTab = AdminNavTab.EVENTS,
-                onNavTabSelected = handleAdminNavTabSelected,
-                onCreateEventClick = {
-                    previousOrganizerDestination = SeoRouteDestination.AdminConsole
-                    currentDestination = SeoRouteDestination.OrganizerCreateEditEvent(
-                        OrganizerRepository.createDefaultNewEvent()
-                    )
-                },
-                onEditEventClick = { event ->
-                    previousOrganizerDestination = SeoRouteDestination.AdminConsole
-                    currentDestination = SeoRouteDestination.OrganizerCreateEditEvent(event)
-                },
-                modifier = modifier
-            )
-        }
-
-        is SeoRouteDestination.AdminManageOrganizers -> {
-            AdminManageOrganizersScreen(
-                selectedNavTab = AdminNavTab.PEOPLE,
-                onNavTabSelected = handleAdminNavTabSelected,
-                modifier = modifier
-            )
+            is SeoRouteDestination.AdminManageOrganizers -> {
+                AdminManageOrganizersScreen(
+                    selectedNavTab = AdminNavTab.PEOPLE,
+                    onNavTabSelected = handleAdminNavTabSelected,
+                    modifier = modifier
+                )
+            }
         }
     }
 }

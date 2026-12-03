@@ -68,7 +68,7 @@ fun SavedEventsScreen(
 
             // Title & Subtitle
             Text(
-                text = "Event Reservations",
+                text = "Saved events",
                 color = SeoTextPrimary,
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,
@@ -130,42 +130,43 @@ fun SavedEventsScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(35.dp))
-
-            // Curated city banner
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(62.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(SeoPrimaryLight)
-                    .padding(horizontal = 18.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Image(
-                    painter = painterResource(id = R.drawable.ic_sparkle_purple),
-                    contentDescription = null,
-                    modifier = Modifier.size(19.dp)
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(
-                    verticalArrangement = Arrangement.Center
+            // Curated city banner: only a hint while nothing is saved yet
+            if (SampleEvents.savedEvents.isEmpty()) {
+                Spacer(modifier = Modifier.height(35.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(62.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(SeoPrimaryLight)
+                        .padding(horizontal = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "A curated city, just for you.",
-                        color = SeoTextPrimary,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        lineHeight = 17.sp
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_sparkle_purple),
+                        contentDescription = null,
+                        modifier = Modifier.size(19.dp)
                     )
-                    Spacer(modifier = Modifier.height(3.dp))
-                    Text(
-                        text = "Save events to plan a perfect day.",
-                        color = SeoTextSecondary,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Normal,
-                        lineHeight = 13.sp
-                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            text = "A curated city, just for you.",
+                            color = SeoTextPrimary,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            lineHeight = 17.sp
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = "Save events to plan a perfect day.",
+                            color = SeoTextSecondary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Normal,
+                            lineHeight = 13.sp
+                        )
+                    }
                 }
             }
 
