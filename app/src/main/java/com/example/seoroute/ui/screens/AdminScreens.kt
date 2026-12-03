@@ -1,5 +1,6 @@
 package com.example.seoroute.ui.screens
 
+import com.example.seoroute.network.translatedText
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -715,8 +716,8 @@ fun AdminConsoleScreen(
                 visibleEvents.isEmpty() -> item { Text("No events found.", color = AdminSlateText) }
                 else -> items(visibleEvents, key = { it.id }) { event ->
                     AdminConsoleEventCard(
-                        title = event.title,
-                        dateVenue = listOf(event.dateRangeText, event.venueName).joinToString(" · "),
+                        title = translatedText(event.title),
+                        dateVenue = listOf(event.dateRangeText, translatedText(event.venueName)).joinToString(" · "),
                         thumbnailRes = event.thumbnailRes,
                         tags = listOf(
                             Triple(event.admissionMode, SeoPrimary, SeoPrimaryLight),

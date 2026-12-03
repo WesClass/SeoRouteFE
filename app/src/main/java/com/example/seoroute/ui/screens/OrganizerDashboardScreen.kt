@@ -1,5 +1,6 @@
 package com.example.seoroute.ui.screens
 
+import com.example.seoroute.network.translatedText
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -414,7 +415,7 @@ fun OrganizerEventRowCard(
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = event.title,
+                    text = translatedText(event.title),
                     color = SeoTextPrimary,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,

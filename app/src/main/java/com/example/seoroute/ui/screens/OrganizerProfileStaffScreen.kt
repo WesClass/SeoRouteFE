@@ -1,5 +1,6 @@
 package com.example.seoroute.ui.screens
 
+import com.example.seoroute.network.translatedText
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -555,7 +556,7 @@ fun OrganizerProfileStaffScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = activeScanEvent?.title ?: "No active event",
+                                text = translatedText(activeScanEvent?.title ?: "No active event"),
                                 color = OrgSlateDark,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold

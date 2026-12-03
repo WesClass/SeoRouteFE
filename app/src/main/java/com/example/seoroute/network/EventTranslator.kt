@@ -1,7 +1,9 @@
 package com.example.seoroute.network
 
 import android.content.Context
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import com.google.mlkit.nl.translate.TranslateLanguage
 import com.google.mlkit.nl.translate.Translation
 import com.google.mlkit.nl.translate.TranslatorOptions
@@ -48,4 +50,37 @@ object EventTranslator {
             text // offline before the model is downloaded: show the original Korean
         }
     }
+
+    /**
+     * Translates only the Korean parts of a mixed string, such as backend notifications
+     * ("Event cancelled: <title>", "\"<title>\" has new details."), so the English wording stays intact.
+     */
+    suspend fun translateMixed(text: String): String {
+        if (!enabled.value || text.none { it in '가'..'힣' }) return text
+        PREFIXED.matchEntire(text)?.let { match ->
+            return match.groupValues[1] + translateMixed(match.groupValues[2])
+        }
+        if (!QUOTED.containsMatchIn(text)) return translate(text)
+        val out = StringBuilder()
+        var last = 0
+        for (match in QUOTED.findAll(text)) {
+            out.append(text, last, match.range.first)
+            out.append('"').append(translate(match.groupValues[1])).append('"')
+            last = match.range.last + 1
+        }
+        return out.append(text, last, text.length).toString()
+    }
+
+    private val PREFIXED = Regex("""^([A-Za-z ]+: )(.+)$""", RegexOption.DOT_MATCHES_ALL)
+    private val QUOTED = Regex(""""([^"]*[가-힣][^"]*)"""")
 }
+
+/**
+ * Display-only translation for screens whose data is sent back to the API (organizer/admin event
+ * lists feed the Edit form), so the stored Korean text is never overwritten by a machine translation.
+ */
+@Composable
+fun translatedText(text: String): String =
+    produceState(initialValue = text, text, EventTranslator.enabled.value) {
+        value = EventTranslator.translateMixed(text)
+    }.value

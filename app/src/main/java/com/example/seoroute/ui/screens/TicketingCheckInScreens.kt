@@ -1,5 +1,6 @@
 package com.example.seoroute.ui.screens
 
+import com.example.seoroute.network.translatedText
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -93,7 +94,7 @@ fun AttendeeManagementScreen(
         eventId?.let { OrganizerRepository.refreshTicketingManifestAndStats(it) }
     }
     val hasCurrentData = eventId != null && OrganizerRepository.attendanceEventId.value == eventId
-    val displayedEventTitle = activeAssignedEvent?.title?.ifBlank { eventTitle } ?: "No event selected"
+    val displayedEventTitle = translatedText(activeAssignedEvent?.title?.ifBlank { eventTitle } ?: "No event selected")
     val allAttendees = if (hasCurrentData) OrganizerRepository.attendeesList else emptyList()
     val stats = OrganizerRepository.activeEventStats.value.takeIf { hasCurrentData }
 
@@ -238,7 +239,7 @@ fun AttendeeManagementScreen(
                             lineHeight = 18.sp
                         )
                         Text(
-                            text = activeAssignedEvent?.let { "${it.dateLabel} · ${it.venueName} · Capacity ${it.capacityLimit}" }.orEmpty(),
+                            text = activeAssignedEvent?.let { "${it.dateLabel} · ${translatedText(it.venueName)} · Capacity ${it.capacityLimit}" }.orEmpty(),
                             color = SeoTextSecondary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Normal,
@@ -581,7 +582,7 @@ fun CheckInScannerScreen(
                 Spacer(modifier = Modifier.height(6.dp))
 
                 Text(
-                    text = "Scanning for: ${assignedEvent?.title ?: "No event selected"}",
+                    text = "Scanning for: ${translatedText(assignedEvent?.title ?: "No event selected")}",
                     color = Color(0xFFC9C9F5),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,

@@ -1,5 +1,6 @@
 package com.example.seoroute.ui.screens
 
+import com.example.seoroute.network.translatedText
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -286,7 +287,7 @@ private fun NotificationCard(
                     .padding(top = 1.dp)
             ) {
                 Text(
-                    text = item.title,
+                    text = translatedText(item.title),
                     color = SeoTextPrimary,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
@@ -294,7 +295,7 @@ private fun NotificationCard(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = item.line1,
+                    text = translatedText(item.line1),
                     color = SeoTextSecondary,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Normal,
@@ -302,7 +303,7 @@ private fun NotificationCard(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = item.line2,
+                    text = translatedText(item.line2),
                     color = SeoTextSecondary,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Normal,
