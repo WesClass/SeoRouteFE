@@ -24,6 +24,9 @@ interface SeoRouteRetrofitService {
     @POST("auth/sync")
     suspend fun firebaseSync(@Body body: RequestBody): Response<String>
 
+    @PATCH("me")
+    suspend fun updateMe(@Body body: RequestBody): Response<String>
+
     @GET("events")
     suspend fun getPublicEvents(
         @Query("q") query: String? = null,

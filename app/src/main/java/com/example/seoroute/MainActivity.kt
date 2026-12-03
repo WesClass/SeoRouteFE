@@ -61,6 +61,7 @@ import com.example.seoroute.ui.screens.NotificationsScreen
 import com.example.seoroute.ui.screens.OrganizerDashboardScreen
 import com.example.seoroute.ui.screens.OrganizerProfileStaffScreen
 import com.example.seoroute.ui.screens.OrganizerViewEventsScreen
+import com.example.seoroute.ui.screens.PersonalInfoScreen
 import com.example.seoroute.ui.screens.PublicEventDetailScreen
 import com.example.seoroute.ui.screens.SavedEventsScreen
 import com.example.seoroute.ui.screens.SignInScreen
@@ -87,6 +88,7 @@ sealed interface SeoRouteDestination {
     data object SavedEvents : SeoRouteDestination
     data object Notifications : SeoRouteDestination
     data object UserProfile : SeoRouteDestination
+    data object PersonalInfo : SeoRouteDestination
 
     // Organizer Studio & Ticketing Staff Destinations
     data object OrganizerDashboard : SeoRouteDestination
@@ -270,6 +272,7 @@ fun SeoRouteApp(
                 selectedNavTab = NavTab.DISCOVER
                 SeoRouteDestination.Discover
             }
+            is SeoRouteDestination.PersonalInfo -> SeoRouteDestination.UserProfile
             is SeoRouteDestination.OrganizerViewEvents,
             is SeoRouteDestination.OrganizerProfileStaff,
             is SeoRouteDestination.AttendeeManagement -> SeoRouteDestination.OrganizerDashboard
@@ -548,6 +551,9 @@ fun SeoRouteApp(
                 UserProfileScreen(
                     selectedNavTab = NavTab.PROFILE,
                     onNavTabSelected = handleBottomNavTabSelected,
+                    onPersonalInfoClick = {
+                        currentDestination = SeoRouteDestination.PersonalInfo
+                    },
                     onMyReservationsClick = {
                         selectedNavTab = NavTab.TICKETS
                         currentDestination = SeoRouteDestination.MyTickets
@@ -558,6 +564,15 @@ fun SeoRouteApp(
                     onOrganizerStudioClick = null,
                     onSignOutClick = {
                         currentDestination = SeoRouteDestination.SignIn
+                    },
+                    modifier = modifier
+                )
+            }
+
+            is SeoRouteDestination.PersonalInfo -> {
+                PersonalInfoScreen(
+                    onBackClick = {
+                        currentDestination = SeoRouteDestination.UserProfile
                     },
                     modifier = modifier
                 )
