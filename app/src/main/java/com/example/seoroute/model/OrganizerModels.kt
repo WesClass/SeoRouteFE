@@ -398,10 +398,9 @@ object OrganizerRepository {
             if (orgs.isNotEmpty()) {
                 allOrganizersList.clear()
                 allOrganizersList.addAll(orgs)
-                orgs.forEachIndexed { idx, dto ->
-                    adminAgenciesList.removeAll {
-                        it.id.startsWith("agency_") && it.name.equals(dto.name, ignoreCase = true)
-                    }
+                // Real organizers arrived: drop the offline sample agencies.
+                adminAgenciesList.removeAll { it.id.startsWith("agency_") }
+                orgs.forEach { dto ->
                     if (adminAgenciesList.none { it.name.equals(dto.name, ignoreCase = true) || it.id == dto.id }) {
                         val monogram = dto.name.split(" ")
                             .filter { it.isNotBlank() }
@@ -414,7 +413,7 @@ object OrganizerRepository {
                                 monogram = monogram,
                                 name = dto.name,
                                 supportEmail = dto.supportEmail,
-                                activeEventsCount = 4 + (idx * 2),
+                                activeEventsCount = 0, // counted from synced events when shown
                                 avatarBgColor = Color(0xFFEEF2FF),
                                 avatarBorderColor = Color(0xFFE0E7FF),
                                 avatarTextColor = Color(0xFF4F46E5),
