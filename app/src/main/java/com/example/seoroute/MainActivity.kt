@@ -32,6 +32,7 @@ import com.example.seoroute.model.OrganizerRepository
 import com.example.seoroute.model.SampleEvents
 import com.example.seoroute.model.SeoEvent
 import com.example.seoroute.model.VibeCategory
+import com.example.seoroute.network.EventTranslator
 import com.example.seoroute.network.PushNotifications
 import com.example.seoroute.network.SeoRouteApiClient
 import kotlinx.coroutines.launch
@@ -110,6 +111,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         PushNotifications.createChannel(this)
+        EventTranslator.init(this)
         enableEdgeToEdge()
         setContent {
             SeoRouteTheme {
@@ -168,8 +170,8 @@ fun SeoRouteApp(
         }
     }
 
-    // Initialize DataStore token persistence & fetch live public events from BuildConfig.BASE_URL on startup
-    LaunchedEffect(Unit) {
+    // Initialize DataStore token persistence & fetch live public events from BuildConfig.BASE_URL on startup, and again when the translate toggle changes
+    LaunchedEffect(EventTranslator.enabled.value) {
         SeoRouteApiClient.initDataStore(appContext)
         SampleEvents.syncFromBackend()
     }

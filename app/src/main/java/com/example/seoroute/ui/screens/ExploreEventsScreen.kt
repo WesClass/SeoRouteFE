@@ -44,6 +44,7 @@ import com.example.seoroute.R
 import com.example.seoroute.model.NavTab
 import com.example.seoroute.model.SeoEvent
 import com.example.seoroute.model.VibeCategory
+import com.example.seoroute.network.EventTranslator
 import com.example.seoroute.network.SeoRouteApiClient
 import com.example.seoroute.ui.components.EventHorizontalCard
 import com.example.seoroute.ui.components.SelectableFilterPill
@@ -104,7 +105,7 @@ fun ExploreEventsScreen(
     var isLoading by remember(query, filters, newestFirst) { mutableStateOf(true) }
     var hasError by remember(query, filters, newestFirst) { mutableStateOf(false) }
 
-    LaunchedEffect(query, filters, newestFirst, page, retry) {
+    LaunchedEffect(query, filters, newestFirst, page, retry, EventTranslator.enabled.value) {
         isLoading = true
         hasError = false
         if (query.isNotEmpty() && page == 1) delay(300)

@@ -896,13 +896,13 @@ object SeoRouteApiClient {
         )
     }
 
-    private fun parseEventToSeoEvent(obj: JSONObject): SeoEvent {
+    private suspend fun parseEventToSeoEvent(obj: JSONObject): SeoEvent {
         val id = obj.optString("id")
-        val title = obj.optString("title", "Seoul Cultural Event")
-        val description = obj.optString("description", "Discover music, art and life in Seoul.")
-        val categoryStr = obj.optString("category", "Festival")
-        val venueName = obj.optString("venue_name", "Seoul Plaza")
-        val district = if (obj.isNull("district")) "" else obj.optString("district").trim()
+        val title = EventTranslator.translate(obj.optString("title", "Seoul Cultural Event"))
+        val description = EventTranslator.translate(obj.optString("description", "Discover music, art and life in Seoul."))
+        val categoryStr = EventTranslator.translate(obj.optString("category", "Festival"))
+        val venueName = EventTranslator.translate(obj.optString("venue_name", "Seoul Plaza"))
+        val district = EventTranslator.translate(if (obj.isNull("district")) "" else obj.optString("district").trim())
         val isOutdoor = obj.optBoolean("is_outdoor", true)
         val accessType = obj.optString("access_type", "free_open")
         val price = obj.optInt("price", 0)
@@ -1019,7 +1019,7 @@ object SeoRouteApiClient {
         )
     }
 
-    private fun parseTicketView(obj: JSONObject, index: Int): BookedTicket {
+    private suspend fun parseTicketView(obj: JSONObject, index: Int): BookedTicket {
         val ticketId = obj.optString("id")
         val status = obj.optString("status", "registered").uppercase()
         val eventObj = obj.optJSONObject("event") ?: JSONObject()
