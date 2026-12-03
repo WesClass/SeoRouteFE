@@ -1,8 +1,17 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.google.services)
 }
+
+// Kakao keys live in local.properties (gitignored) or env vars, never in the public repo.
+val localProperties = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+fun localKey(name: String): String = (localProperties.getProperty(name) ?: System.getenv(name) ?: "").trim()
 
 android {
     namespace = "com.example.seoroute"
@@ -19,6 +28,8 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "BASE_URL", "\"https://api.smbgarasibmw.my.id/api/v1/\"")
+        buildConfigField("String", "KAKAO_NATIVE_APP_KEY", "\"${localKey("KAKAO_NATIVE_APP_KEY")}\"")
+        buildConfigField("String", "KAKAO_REST_API_KEY", "\"${localKey("KAKAO_REST_API_KEY")}\"")
     }
 
     buildTypes {
@@ -67,6 +78,7 @@ dependencies {
     implementation("androidx.camera:camera-view:$cameraXVersion")
     implementation("androidx.camera:camera-mlkit-vision:$cameraXVersion")
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
+    implementation("com.kakao.maps.open:android:2.15.2")
     implementation("com.google.mlkit:translate:17.0.3")
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))

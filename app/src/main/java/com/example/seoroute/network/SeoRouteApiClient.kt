@@ -538,6 +538,7 @@ object SeoRouteApiClient {
                 val venue = item.venueName.trim()
                 require(venue.isNotEmpty()) { "Enter a venue name." }
                 put("venue_name", venue)
+                putLocation(item)
                 put("is_outdoor", item.isOutdoor)
                 put("access_type", accessTypeApi)
                 if (accessTypeApi == "free_open") {
@@ -567,6 +568,7 @@ object SeoRouteApiClient {
                 put("description", item.shortSubtitle)
                 put("category", item.category)
                 put("venue_name", item.venueName)
+                putLocation(item)
                 put("is_outdoor", item.isOutdoor)
                 putEventSchedule(item)
                 put("status", if (item.status == OrganizerEventStatus.DRAFT) "postponed" else "published")
@@ -581,6 +583,20 @@ object SeoRouteApiClient {
             parseEventToOrganizerItem(JSONObject(raw))
         }
     }
+
+    /** latitude/longitude must be sent together (API rule); district is optional. */
+    private fun JSONObject.putLocation(item: OrganizerEventItem) {
+        item.district?.takeIf { it.isNotBlank() }?.let { put("district", it) }
+        val lat = item.latitude
+        val lng = item.longitude
+        if (lat != null && lng != null) {
+            put("latitude", lat)
+            put("longitude", lng)
+        }
+    }
+
+    private fun JSONObject.optCoordinate(key: String): Double? =
+        if (isNull(key)) null else optDouble(key).takeUnless { it.isNaN() }
 
     private fun JSONObject.putEventSchedule(item: OrganizerEventItem) {
         val dates = item.dateRangeText.split(" - ", limit = 2)
@@ -996,6 +1012,8 @@ object SeoRouteApiClient {
             category = vibeCategory,
             isFree = price == 0,
             priceKrw = price,
+            latitude = obj.optCoordinate("latitude"),
+            longitude = obj.optCoordinate("longitude"),
             isOutdoor = isOutdoor,
             admissionType = admissionDisplay,
             detailSectionTitle = if (isManaged) "Event information" else "About this event",
@@ -1098,7 +1116,10 @@ object SeoRouteApiClient {
             status = orgStatus,
             thumbnailRes = pickDrawableForEvent(title, categoryStr, isOutdoor),
             category = categoryStr,
-            organizerId = obj.optString("organizer_id").takeIf { it.isNotBlank() && it != "null" }
+            organizerId = obj.optString("organizer_id").takeIf { it.isNotBlank() && it != "null" },
+            district = if (obj.isNull("district")) null else obj.optString("district").trim().ifBlank { null },
+            latitude = obj.optCoordinate("latitude"),
+            longitude = obj.optCoordinate("longitude")
         )
     }
 

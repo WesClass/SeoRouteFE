@@ -49,6 +49,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.seoroute.R
+import com.example.seoroute.ui.components.AddressSearchDialog
+import com.example.seoroute.ui.components.KakaoLocationMap
+import com.example.seoroute.ui.components.KakaoMaps
 import com.example.seoroute.model.OrganizerEventItem
 import com.example.seoroute.model.OrganizerEventStatus
 import com.example.seoroute.model.OrganizerRepository
@@ -152,6 +155,11 @@ fun CreateEditEventScreen(
     var startTime by remember(initialEvent.id) { mutableStateOf(initialEvent.startTime) }
     var endTime by remember(initialEvent.id) { mutableStateOf(initialEvent.endTime) }
     var venueName by remember(initialEvent.id) { mutableStateOf(initialEvent.venueName) }
+    var district by remember(initialEvent.id) { mutableStateOf(initialEvent.district) }
+    var latitude by remember(initialEvent.id) { mutableStateOf(initialEvent.latitude) }
+    var longitude by remember(initialEvent.id) { mutableStateOf(initialEvent.longitude) }
+    var venueAddress by remember(initialEvent.id) { mutableStateOf<String?>(null) }
+    var showAddressSearch by remember { mutableStateOf(false) }
     var isOutdoor by remember(initialEvent.id) { mutableStateOf(initialEvent.isOutdoor) }
     var admissionMode by remember(initialEvent.id) { mutableStateOf(initialEvent.admissionMode) }
     var capacityText by remember(initialEvent.id) { mutableStateOf(initialEvent.capacityLimit.toString()) }
@@ -270,6 +278,9 @@ fun CreateEditEventScreen(
                                         startTime = startTime,
                                         endTime = endTime,
                                         venueName = venueName,
+                                        district = district,
+                                        latitude = latitude,
+                                        longitude = longitude,
                                         isOutdoor = isOutdoor,
                                         admissionMode = admissionMode,
                                         capacityLimit = parsedCap,
@@ -498,13 +509,7 @@ fun CreateEditEventScreen(
                         .clip(RoundedCornerShape(12.dp))
                         .background(SlateBg)
                         .border(1.dp, SlateBorder, RoundedCornerShape(12.dp))
-                        .clickable {
-                            venueName = if (venueName == "Mapo Startup Center") {
-                                "Seoul Plaza, Jung-gu"
-                            } else {
-                                "Mapo Startup Center"
-                            }
-                        }
+                        .clickable { showAddressSearch = true }
                         .padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -523,10 +528,32 @@ fun CreateEditEventScreen(
                     }
                     Spacer(modifier = Modifier.width(12.dp))
                     Text(
-                        text = "Select Address",
+                        text = venueAddress ?: district?.let { "$it · location set" } ?: "Select Address",
                         color = Color.Black,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Normal
+                    )
+                }
+
+                val pinLat = latitude
+                val pinLng = longitude
+                if (KakaoMaps.isConfigured && pinLat != null && pinLng != null) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    KakaoLocationMap(latitude = pinLat, longitude = pinLng, height = 140.dp)
+                }
+
+                if (showAddressSearch) {
+                    AddressSearchDialog(
+                        initialQuery = venueName,
+                        onDismiss = { showAddressSearch = false },
+                        onSelect = { place ->
+                            venueName = place.name
+                            venueAddress = place.address
+                            district = place.district
+                            latitude = place.latitude
+                            longitude = place.longitude
+                            showAddressSearch = false
+                        }
                     )
                 }
 
