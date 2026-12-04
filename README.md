@@ -29,7 +29,7 @@ SeoRoute is an Android app for discovering events in Seoul, reserving tickets, a
 - [x] Wire Google sign-in to Firebase and exchange the Firebase ID token through `/auth/sync`.
 - [x] Verify Google sign-in, role routing, and sign-out on a device.
 - [x] Firebase email/password sign-in, signup with email verification, and password reset.
-- [ ] Verify email/password sign-in for each demo role on a device, using the shared test password. Ask the backend team to set `DEV_AUTH_ENABLED=false` on the demo server before the presentation.
+- [x] Verify email/password sign-in for each demo role on a device, using the shared test password. Ask the backend team to set `DEV_AUTH_ENABLED=false` on the demo server before the presentation.
 - [x] Integrate CameraX and ML Kit for QR scanning and online check-in. The app shows success only when the backend accepts the scan.
 - [x] Test the full flow on devices. Sign in → book a free or simulated paid ticket → open My Tickets → scan the QR → verify check-in. Also test expired and already-used tickets, failed bookings, and a staff account after access is granted or removed.
 - [x] Organizer Overview: Replace the hardcoded 142 with an API-backed reservation total. It now counts current bookings across the organizer's published events.
@@ -40,9 +40,9 @@ SeoRoute is an Android app for discovering events in Seoul, reserving tickets, a
 - [x] Verify Explore with a real Seoul Open Data Plaza import. Confirm the event appears under **All** and under its matching category once the backend maps the imported category.
 - [x] Check the launcher icon and cold-start splash on a device, and confirm the scanner guide is visible over the live camera preview.
 - [x] Check if KakaoMaps or Google Maps Compose is available to use and then use it to display event map location, and parse their coordinates (such as longitude, latitude, venue, district, etc.)
-- [ ] Register every team build's Kakao key hash (and the release key) on the Kakao app; an unregistered build shows "Map unavailable" (HTTP 401).
+- [x] Register every team build's Kakao key hash (and the release key) on the Kakao app; an unregistered build shows "Map unavailable" (HTTP 401).
 - [x] Deploy the backend with the `event_posters` migration, then test on a device: create an event with a cover photo, replace the photo, and confirm Seoul imports show their posters.
-- [ ] Register every team build's SHA-1 in Firebase so Google sign-in works on all builds ("Account reauth failed" means the fingerprint is missing).
+- [x] Register every team build's SHA-1 in Firebase so Google sign-in works on all builds ("Account reauth failed" means the fingerprint is missing).
 
 ## Tech stack
 
