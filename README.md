@@ -6,10 +6,10 @@ SeoRoute is an Android app for discovering events in Seoul, reserving tickets, a
 
 | Role | Implemented in the frontend | In progress |
 | --- | --- | --- |
-| **Attendee** | Event discovery and details, saved interests, free reservations, simulated paid bookings, My Tickets, and an in-app notification inbox. Booking confirmation shows success after the backend responds. The digital ticket screen renders a rotating QR from backend ticket data. Revised event views to include weather status card on outdoor events. | End-to-end QR check-in needs device verification. Event maps are illustrative and need integration with map API such as KakaoMap or Google Maps Compose Library, and some screens retain sample data when backend data is unavailable. Need verification for push notification for changes in the saved events (e.g. event cancelled).|
-| **Organizer** | Event listing, creation and editing, native date and time pickers, and an API-backed cancellation action. The People screen requests event attendees and check-in stats. The Profile screen loads gate staff, grants ticketing access to an existing account by email, and removes access after backend confirmation. Slightly revised the Create Screen Page to include tags, and a reason field before cancelling event. | The Overview reservation total is hardcoded. Full organizer profile editing is unfinished. Gate staff access is removed manually according to the available backend endpoint. |
+| **Attendee** | Event discovery and details, saved interests, free reservations, simulated paid bookings, My Tickets, and an in-app notification inbox. Booking confirmation shows success after the backend responds. The digital ticket screen renders a rotating QR from backend ticket data. Revised event views to include weather status card on outdoor events. Event details show a Kakao map of the venue with an "Open in Kakao Map" link. Event images use the real poster (organizer upload or Seoul open data) and fall back to a category illustration. Free-open events have no ticket: **Interested** saves the event directly. Full Booking and Paid events show a disabled **Fully booked** button. | End-to-end QR check-in needs device verification. The Kakao map only renders for builds whose key hash is registered (see Run locally). Some screens retain sample data when backend data is unavailable. Need verification for push notification for changes in the saved events (e.g. event cancelled).|
+| **Organizer** | Event listing, creation and editing, native date and time pickers, and an API-backed cancellation action. The Create Event form starts empty and validates title, time, venue and capacity. Organizers pick a cover photo from the gallery; it is shrunk on the device and uploaded to the backend. "Select Address" searches places through the backend and stores coordinates. The Overview reservation total is computed from the organizer's synced published events. The People screen requests event attendees and check-in stats. The Profile screen edits the organization profile (name, registration ID, support email and hotline) through the API, loads gate staff, grants ticketing access to an existing account by email, and removes access after backend confirmation. | Cover upload needs the backend with the `event_posters` migration deployed. Gate staff access is removed (not paused) through the available backend endpoint. |
 | **Ticketing** | Event selection, ticket manifests, stats, and online check-in. The scanner uses CameraX and bundled ML Kit to read attendee QR codes and submit them for backend validation. | End-to-end testing on a device and offline scan sync are pending. |
-| **Admin** | Overview requests platform stats. The Console loads events across organizers and opens the selected event for editing. The Agencies screen can create an agency through the API, assign an existing registered email to an agency, or unbind them. Added weather refresh option to queue weather status in next 48 hours. | Verify the stats field mapping against the deployed response. The Agencies list still mixes seeded and API data, and edit/remove are session-local. Admin event creation and persistent agency edits/removals require backend support. |
+| **Admin** | Overview requests platform stats. The Console loads events across organizers and opens the selected event for editing. The Agencies screen lists only backend agencies (with loading, empty and retry states), can create an agency through the API, assign an existing registered email to an agency, or unbind them. Active-event counts come from synced events. Added weather refresh option to queue weather status in next 48 hours. | Verify the stats field mapping against the deployed response. Agency edit/remove are session-local. Admin event creation and persistent agency edits/removals require backend support. |
 
 ### Recent frontend updates
 
@@ -19,6 +19,11 @@ SeoRoute is an Android app for discovering events in Seoul, reserving tickets, a
 - The shared event card in Discover, Explore, and Saved leaves more space between the date and location line and the admission badge. Cards can grow when titles wrap.
 - The check-in camera has a centered QR guide with corner brackets and a dimmed surround. Check-in still uses CameraX, ML Kit, and backend validation.
 - The Android home-screen icon and launch splash use the original SeoRoute artwork, including the wordmark.
+- Event images load the backend `poster_url` with Coil through one shared `EventImage` component. Uploaded covers are served by the backend at `/api/v1/events/{id}/poster`.
+- Free-open events: **Interested** toggles Saved on the detail page and the heart button is hidden. They no longer open the booking, success, or ticket screens.
+- Booking and Paid events show a disabled **Fully booked** button when no slots remain. The spots row is hidden when capacity is unknown instead of showing sample numbers.
+- The organizer gate-staff card no longer has the three-dot "ready" toggle, which only changed local UI. Use **Remove** to revoke access.
+- The Discover vibe cards no longer stay highlighted after a tap, since they open Explore.
 
 ## To-dos
 - [x] Wire Google sign-in to Firebase and exchange the Firebase ID token through `/auth/sync`.
@@ -27,18 +32,23 @@ SeoRoute is an Android app for discovering events in Seoul, reserving tickets, a
 - [ ] Verify email/password sign-in for each demo role on a device, using the shared test password. Ask the backend team to set `DEV_AUTH_ENABLED=false` on the demo server before the presentation.
 - [x] Integrate CameraX and ML Kit for QR scanning and online check-in. The app shows success only when the backend accepts the scan.
 - [ ] Test the full flow on devices. Sign in → book a free or simulated paid ticket → open My Tickets → scan the QR → verify check-in. Also test expired and already-used tickets, failed bookings, and a staff account after access is granted or removed.
-- [ ] Organizer Overview: Replace the hardcoded 142 with an API-backed reservation total. Decide whether the metric counts current bookings, checked-in attendees, or all-time reservations.
+- [x] Organizer Overview: Replace the hardcoded 142 with an API-backed reservation total. It now counts current bookings across the organizer's published events.
 - [x] Organizer events and People: Handle pagination and clear stale data when the API returns an empty list. Remove fake check-in totals. Make event cancellation reflect the backend response before updating the list.
-- [ ] Organizer Profile: Replace the placeholder edit action and hardcoded phone toggle with an actual profile form.
-- [ ] Admin Agencies and Overview: Show only backend agencies, remove fabricated active-event counts, and verify the stats fields against a real API response. Hide unsupported admin actions until the necessary routes are available.
+- [x] Organizer Profile: Replace the placeholder edit action and hardcoded phone toggle with an actual profile form.
+- [x] Admin Agencies: Show only backend agencies and remove fabricated active-event counts.
+- [ ] Admin Overview: Verify the stats fields against a real API response. Hide unsupported admin actions (agency edit/remove, admin event creation) until the necessary routes are available.
 - [ ] Verify Explore with a real Seoul Open Data Plaza import. Confirm the event appears under **All** and under its matching category once the backend maps the imported category.
 - [ ] Check the launcher icon and cold-start splash on a device, and confirm the scanner guide is visible over the live camera preview.
-- [ ] Check if KakaoMaps or Google Maps Compose is available to use and then use it to display event map location, and parse their coordinates (such as longitude, latitude, venue, district, etc.)
+- [x] Check if KakaoMaps or Google Maps Compose is available to use and then use it to display event map location, and parse their coordinates (such as longitude, latitude, venue, district, etc.)
+- [ ] Register every team build's Kakao key hash (and the release key) on the Kakao app; an unregistered build shows "Map unavailable" (HTTP 401).
+- [ ] Deploy the backend with the `event_posters` migration, then test on a device: create an event with a cover photo, replace the photo, and confirm Seoul imports show their posters.
+- [ ] Register every team build's SHA-1 in Firebase so Google sign-in works on all builds ("Account reauth failed" means the fingerprint is missing).
 
 ## Tech stack
 
 - **Android UI** — Kotlin, Jetpack Compose, and Material 3. Minimum SDK 34, compile and target SDK 37.
 - **Networking and sessions** — Retrofit, OkHttp, Kotlin coroutines, and JSON mapping. The backend session is kept in memory and renewed from the saved Firebase sign-in when the app starts.
+- **Images and maps** - Coil 3 loads event posters; Kakao Maps SDK shows venue locations.
 - **Ticket QR** - ZXing Core for encoding, HMAC-SHA256 for rotating ticket tokens, and CameraX with bundled ML Kit Barcode Scanning for decoding.
 - **Firebase** - Email/password and Google sign-in use Firebase Authentication. Google sign-in goes through Android Credential Manager. Firebase Cloud Messaging is wired up for event updates, with device testing pending.
 - **Build** — Gradle Kotlin DSL, the Gradle wrapper, and a version catalog.

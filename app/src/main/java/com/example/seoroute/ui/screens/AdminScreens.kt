@@ -1185,7 +1185,6 @@ fun AdminManageOrganizersScreen(
                                                 monogram = monogram,
                                                 name = created.name,
                                                 supportEmail = created.supportEmail,
-                                                activeEventsCount = 0,
                                                 avatarBgColor = Color(0xFFEEF2FF),
                                                 avatarBorderColor = Color(0xFFE0E7FF),
                                                 avatarTextColor = Color(0xFF4F46E5),
@@ -1289,8 +1288,19 @@ fun AdminManageOrganizersScreen(
 
             // Agency Cards List (Figma nodes 2125:222, 2125:242, 2125:262)
             Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                val agenciesError = OrganizerRepository.adminAgenciesError.value
+                when {
+                    agenciesError != null && agencies.isEmpty() -> {
+                        Text(agenciesError, color = AdminSlateText)
+                        TextButton(onClick = {
+                            coroutineScope.launch { OrganizerRepository.syncFromBackend() }
+                        }) { Text("Retry") }
+                    }
+                    !OrganizerRepository.adminAgenciesLoaded.value -> Text("Loading agencies…", color = AdminSlateText)
+                    agencies.isEmpty() -> Text("No agencies yet. Create one above.", color = AdminSlateText)
+                }
                 filteredAgencies.forEach { agency ->
-                    val canManageAccess = isAdmin && agency.id.isNotBlank() && !agency.id.startsWith("agency_")
+                    val canManageAccess = isAdmin && agency.id.isNotBlank()
                     AdminAgencyCard(
                         agency = agency,
                         onAssignClick = if (canManageAccess) {
@@ -1354,9 +1364,8 @@ private fun AdminAgencyCard(
     onDeleteClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // Published events owned by this organizer; sample agencies keep their sample number.
-    val activeEvents = if (agency.id.startsWith("agency_")) agency.activeEventsCount else
-        OrganizerRepository.allOrganizerEvents.count {
+    // Published events owned by this organizer.
+    val activeEvents = OrganizerRepository.allOrganizerEvents.count {
             it.organizerId == agency.id && it.status == OrganizerEventStatus.PUBLISHED
         }
     Surface(

@@ -1,5 +1,7 @@
 package com.example.seoroute.ui.screens
 
+import com.example.seoroute.network.ApiOrganizerProfileDto
+
 import com.example.seoroute.network.translatedText
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
@@ -80,7 +82,7 @@ fun OrganizerProfileStaffScreen(
     val staffMembers = OrganizerRepository.gateStaffList
     val profile by OrganizerRepository.organizerProfile
     val currentUser = AuthRepository.currentUser.value
-    var hotlineNumber by remember(profile.supportPhone) { mutableStateOf(profile.supportPhone) }
+    var showEditProfile by remember { mutableStateOf(false) }
     var staffActionFeedback by remember { mutableStateOf<String?>(null) }
     var scannerStatusMessage by remember { mutableStateOf<String?>(null) }
     var isScanning by remember { mutableStateOf(false) }
@@ -151,6 +153,17 @@ fun OrganizerProfileStaffScreen(
                 TextButton(enabled = !staffRequestPending, onClick = { showAddStaff = false }) {
                     Text("Cancel")
                 }
+            }
+        )
+    }
+    if (showEditProfile) {
+        EditOrganizerProfileDialog(
+            profile = profile,
+            onDismiss = { showEditProfile = false },
+            onSaved = { updated ->
+                OrganizerRepository.organizerProfile.value = updated
+                staffActionFeedback = "Organization profile saved."
+                showEditProfile = false
             }
         )
     }
@@ -313,7 +326,7 @@ fun OrganizerProfileStaffScreen(
                     AgencyContactRow(
                         iconRes = R.drawable.ic_org_phone,
                         title = "Support Hotline",
-                        subtitle = hotlineNumber,
+                        subtitle = profile.supportPhone.ifBlank { "Not set" },
                         subtitleColor = OrgSlateCaption,
                         trailingContent = {
                             Text(
@@ -321,24 +334,7 @@ fun OrganizerProfileStaffScreen(
                                 color = OrgPurple,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Normal,
-                                modifier = Modifier.clickable {
-                                    val nextPhone = if (hotlineNumber == "+82 2-120-7700") {
-                                        "+82 2-120-8800"
-                                    } else {
-                                        "+82 2-120-7700"
-                                    }
-                                    hotlineNumber = nextPhone
-                                    coroutineScope.launch {
-                                        SeoRouteApiClient.updateOrganizerProfile(
-                                            name = profile.name,
-                                            certificationNumber = profile.certificationNumber,
-                                            supportEmail = profile.supportEmail,
-                                            supportPhone = nextPhone
-                                        ).onSuccess { updated ->
-                                            OrganizerRepository.organizerProfile.value = updated
-                                        }
-                                    }
-                                }
+                                modifier = Modifier.clickable { showEditProfile = true }
                             )
                         }
                     )
@@ -351,9 +347,7 @@ fun OrganizerProfileStaffScreen(
             Row(
                 modifier = Modifier
                     .align(Alignment.End)
-                    .clickable {
-                        staffActionFeedback = "Organization profile synced with ${profile.name}"
-                    }
+                    .clickable { showEditProfile = true }
                     .padding(vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -865,4 +859,90 @@ private fun GateStaffItemCard(
             }
         }
     }
+}
+
+/** Edits the organizer's public profile through PUT /organizer/profile. */
+@Composable
+private fun EditOrganizerProfileDialog(
+    profile: ApiOrganizerProfileDto,
+    onDismiss: () -> Unit,
+    onSaved: (ApiOrganizerProfileDto) -> Unit
+) {
+    var name by remember { mutableStateOf(profile.name) }
+    var certification by remember { mutableStateOf(profile.certificationNumber) }
+    var email by remember { mutableStateOf(profile.supportEmail) }
+    var phone by remember { mutableStateOf(profile.supportPhone) }
+    var saving by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+
+    AlertDialog(
+        onDismissRequest = { if (!saving) onDismiss() },
+        title = { Text("Edit organization profile") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it; error = null },
+                    label = { Text("Organization name") },
+                    singleLine = true,
+                    enabled = !saving
+                )
+                OutlinedTextField(
+                    value = certification,
+                    onValueChange = { certification = it; error = null },
+                    label = { Text("Business registration ID") },
+                    singleLine = true,
+                    enabled = !saving
+                )
+                OutlinedTextField(
+                    value = email,
+                    onValueChange = { email = it; error = null },
+                    label = { Text("Public support email") },
+                    singleLine = true,
+                    enabled = !saving,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
+                )
+                OutlinedTextField(
+                    value = phone,
+                    onValueChange = { phone = it; error = null },
+                    label = { Text("Support hotline") },
+                    singleLine = true,
+                    enabled = !saving,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone)
+                )
+                error?.let { Text(it, color = Color(0xFFB91C1C)) }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !saving,
+                onClick = {
+                    val trimmedEmail = email.trim()
+                    error = when {
+                        name.isBlank() -> "Enter the organization name."
+                        trimmedEmail.isNotEmpty() &&
+                            !android.util.Patterns.EMAIL_ADDRESS.matcher(trimmedEmail).matches() ->
+                            "Enter a valid support email."
+                        else -> null
+                    }
+                    if (error != null) return@TextButton
+                    saving = true
+                    scope.launch {
+                        SeoRouteApiClient.updateOrganizerProfile(
+                            name = name.trim(),
+                            certificationNumber = certification.trim(),
+                            supportEmail = trimmedEmail,
+                            supportPhone = phone.trim()
+                        ).onSuccess(onSaved)
+                            .onFailure { error = it.message ?: "Could not save the profile." }
+                        saving = false
+                    }
+                }
+            ) { Text(if (saving) "Saving…" else "Save") }
+        },
+        dismissButton = {
+            TextButton(enabled = !saving, onClick = onDismiss) { Text("Cancel") }
+        }
+    )
 }
