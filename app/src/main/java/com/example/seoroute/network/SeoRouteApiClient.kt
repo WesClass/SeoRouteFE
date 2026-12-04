@@ -21,6 +21,9 @@ import com.example.seoroute.ui.theme.SeoPrimary
 import com.example.seoroute.ui.theme.SeoPrimaryLight
 import com.example.seoroute.ui.theme.SeoTextSecondary
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
@@ -306,9 +309,9 @@ object SeoRouteApiClient {
             )
             val root = JSONObject(raw)
             val dataArray = root.getJSONArray("data")
-            val list = mutableListOf<SeoEvent>()
-            for (i in 0 until dataArray.length()) {
-                list += parseEventToSeoEvent(dataArray.getJSONObject(i))
+            // Parse in parallel so the on-device translations of all events run at once, not one by one.
+            val list = coroutineScope {
+                (0 until dataArray.length()).map { i -> async { parseEventToSeoEvent(dataArray.getJSONObject(i)) } }.awaitAll()
             }
             val meta = root.getJSONObject("meta")
             PublicEventPage(list, meta.getInt("total"), meta.getInt("total_pages"))
@@ -988,7 +991,8 @@ object SeoRouteApiClient {
     private suspend fun parseEventToSeoEvent(obj: JSONObject): SeoEvent {
         val id = obj.optString("id")
         val title = EventTranslator.translate(obj.optString("title", "Seoul Cultural Event"))
-        val description = EventTranslator.translate(obj.optString("description", "Discover music, art and life in Seoul."))
+        // Not translated here: only the detail screen shows it, and translating every long description slowed list loading.
+        val description = obj.optString("description", "Discover music, art and life in Seoul.")
         val categoryStr = EventTranslator.translate(obj.optString("category", "Festival"))
         val venueName = EventTranslator.translate(obj.optString("venue_name", "Seoul Plaza"))
         val district = EventTranslator.translate(if (obj.isNull("district")) "" else obj.optString("district").trim())
@@ -1004,7 +1008,13 @@ object SeoRouteApiClient {
         val startZdt = parseSeoulZdt(startTimeIso)
         val endZdt = parseSeoulZdt(endTimeIso)
 
-        val shortDate = startZdt?.format(DateTimeFormatter.ofPattern("MMM dd", Locale.ENGLISH)) ?: "Nov 17"
+        val shortDatePattern = DateTimeFormatter.ofPattern("MMM dd", Locale.ENGLISH)
+        // Multi-day events show start – end, so a long-running event does not look like it is in the past.
+        val shortDate = if (startZdt != null && endZdt != null && endZdt.toLocalDate() != startZdt.toLocalDate()) {
+            "${startZdt.format(shortDatePattern)} – ${endZdt.format(shortDatePattern)}"
+        } else {
+            startZdt?.format(shortDatePattern) ?: "Nov 17"
+        }
         val fullDate = startZdt?.format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", Locale.ENGLISH))
             ?: "Tuesday, 17 November 2026"
         val bookingShortDate = startZdt?.format(DateTimeFormatter.ofPattern("EEEE, MMM d", Locale.ENGLISH))
@@ -1091,7 +1101,8 @@ object SeoRouteApiClient {
             isOutdoor = isOutdoor,
             admissionType = admissionDisplay,
             detailSectionTitle = if (isManaged) "Event information" else "About this event",
-            descriptionLines = description.chunked(46).ifEmpty { listOf(description) },
+            // One block: Text wraps it, and fixed-size chunks split words and broke the translation.
+            descriptionLines = listOf(description),
             detailType = if (isManaged) EventDetailType.MANAGED else EventDetailType.PUBLIC,
             reservedSpots = reservedSpots,
             totalSpots = capacity,
