@@ -35,7 +35,6 @@ data class AdminAgencyItem(
     val monogram: String,
     val name: String,
     val supportEmail: String,
-    val activeEventsCount: Int,
     val avatarBgColor: Color,
     val avatarBorderColor: Color,
     val avatarTextColor: Color,
@@ -278,50 +277,10 @@ object OrganizerRepository {
     )
 
     val allOrganizersList = mutableStateListOf<ApiOrganizerProfileDto>()
-    val adminAgenciesList = mutableStateListOf(
-        AdminAgencyItem(
-            id = "agency_seoul_culture",
-            monogram = "SC",
-            name = "Seoul Metropolitan Culture Division",
-            supportEmail = "support@seoulculture.go.kr",
-            activeEventsCount = 14,
-            avatarBgColor = Color(0xFFEEF2FF),
-            avatarBorderColor = Color(0xFFE0E7FF),
-            avatarTextColor = Color(0xFF4F46E5),
-            badgeBgColor = Color(0xFFECFDF5),
-            badgeBorderColor = Color(0xFFD1FAE5),
-            badgeTextColor = Color(0xFF047857),
-            showDivider = false
-        ),
-        AdminAgencyItem(
-            id = "agency_mapo_hub",
-            monogram = "MS",
-            name = "Mapo Startup Hub",
-            supportEmail = "admin@mapohub.kr",
-            activeEventsCount = 6,
-            avatarBgColor = Color(0xFFF0F9FF),
-            avatarBorderColor = Color(0xFFE0F2FE),
-            avatarTextColor = Color(0xFF0284C7),
-            badgeBgColor = Color(0xFFF0F9FF),
-            badgeBorderColor = Color(0xFFE0F2FE),
-            badgeTextColor = Color(0xFF0369A1),
-            showDivider = false
-        ),
-        AdminAgencyItem(
-            id = "agency_jongno_heritage",
-            monogram = "JH",
-            name = "Jongno Heritage Foundation",
-            supportEmail = "contact@jongno-heritage.org",
-            activeEventsCount = 4,
-            avatarBgColor = Color(0xFFFFFBEB),
-            avatarBorderColor = Color(0xFFFEF3C7),
-            avatarTextColor = Color(0xFFD97706),
-            badgeBgColor = Color(0xFFFFFBEB),
-            badgeBorderColor = Color(0xFFFEF3C7),
-            badgeTextColor = Color(0xFFB45309),
-            showDivider = true
-        )
-    )
+    val adminAgenciesList = mutableStateListOf<AdminAgencyItem>()
+    // Agencies come only from the backend (admin sync); there is no sample fallback.
+    val adminAgenciesLoaded = mutableStateOf(false)
+    val adminAgenciesError = mutableStateOf<String?>(null)
     val ticketingEvents = mutableStateListOf<OrganizerEventItem>()
     val selectedTicketingEventIndex = mutableStateOf(0)
     val activeEventStats = mutableStateOf<ApiTicketingStatsDto?>(null)
@@ -397,36 +356,35 @@ object OrganizerRepository {
 
         SeoRouteApiClient.fetchAdminOrganizers().onSuccess { orgs ->
             if (!isCurrentSession()) return
-            if (orgs.isNotEmpty()) {
-                allOrganizersList.clear()
-                allOrganizersList.addAll(orgs)
-                // Real organizers arrived: drop the offline sample agencies.
-                adminAgenciesList.removeAll { it.id.startsWith("agency_") }
-                orgs.forEach { dto ->
-                    if (adminAgenciesList.none { it.name.equals(dto.name, ignoreCase = true) || it.id == dto.id }) {
-                        val monogram = dto.name.split(" ")
-                            .filter { it.isNotBlank() }
-                            .take(2)
-                            .joinToString("") { it.first().uppercaseChar().toString() }
-                            .ifEmpty { "EO" }
-                        adminAgenciesList.add(
-                            AdminAgencyItem(
-                                id = dto.id,
-                                monogram = monogram,
-                                name = dto.name,
-                                supportEmail = dto.supportEmail,
-                                activeEventsCount = 0, // counted from synced events when shown
-                                avatarBgColor = Color(0xFFEEF2FF),
-                                avatarBorderColor = Color(0xFFE0E7FF),
-                                avatarTextColor = Color(0xFF4F46E5),
-                                badgeBgColor = Color(0xFFECFDF5),
-                                badgeBorderColor = Color(0xFFD1FAE5),
-                                badgeTextColor = Color(0xFF047857)
-                            )
-                        )
-                    }
-                }
+            allOrganizersList.clear()
+            allOrganizersList.addAll(orgs)
+            // The server list is the truth, so agencies deleted elsewhere disappear too.
+            adminAgenciesList.clear()
+            orgs.forEach { dto ->
+                val monogram = dto.name.split(" ")
+                    .filter { it.isNotBlank() }
+                    .take(2)
+                    .joinToString("") { it.first().uppercaseChar().toString() }
+                    .ifEmpty { "EO" }
+                adminAgenciesList.add(
+                    AdminAgencyItem(
+                        id = dto.id,
+                        monogram = monogram,
+                        name = dto.name,
+                        supportEmail = dto.supportEmail,
+                        avatarBgColor = Color(0xFFEEF2FF),
+                        avatarBorderColor = Color(0xFFE0E7FF),
+                        avatarTextColor = Color(0xFF4F46E5),
+                        badgeBgColor = Color(0xFFECFDF5),
+                        badgeBorderColor = Color(0xFFD1FAE5),
+                        badgeTextColor = Color(0xFF047857)
+                    )
+                )
             }
+            adminAgenciesLoaded.value = true
+            adminAgenciesError.value = null
+        }.onFailure {
+            if (isCurrentSession()) adminAgenciesError.value = it.message ?: "Could not load agencies."
         }
         if (isCurrentSession()) {
             SeoRouteApiClient.fetchOrganizerProfile().onSuccess { profile ->

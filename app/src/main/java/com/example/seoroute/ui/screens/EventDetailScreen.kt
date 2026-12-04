@@ -168,14 +168,18 @@ fun EventDetailScreen(
                             .fillMaxWidth()
                             .height(54.dp)
                             .clip(RoundedCornerShape(14.dp))
-                            .background(SeoPrimary)
-                            .clickable {
+                            .background(if (event.isSoldOut) SeoTextSecondary else SeoPrimary)
+                            .clickable(enabled = !event.isSoldOut) {
                                 if (isFreeOpen) toggleSave() else onActionClick()
                             },
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = if (isFreeOpen && isSaved) "Interested ✓" else event.ctaButtonText,
+                            text = when {
+                                event.isSoldOut -> "Fully booked"
+                                isFreeOpen && isSaved -> "Interested ✓"
+                                else -> event.ctaButtonText
+                            },
                             color = SeoSurface,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
@@ -313,18 +317,20 @@ fun EventDetailScreen(
                                 iconRes = R.drawable.ic_detail_location,
                                 text = event.fullLocation
                             )
-                            Spacer(modifier = Modifier.height(16.dp))
-                            val reserved = event.reservedSpots ?: 18
-                            val total = event.totalSpots ?: 25
-                            EventMetadataRow(
-                                iconRes = R.drawable.ic_detail_users,
-                                text = "$reserved / $total spots reserved"
-                            )
-                            Spacer(modifier = Modifier.height(14.dp))
-                            SpotsProgressBar(
-                                reserved = reserved,
-                                total = total
-                            )
+                            val reserved = event.reservedSpots
+                            val total = event.totalSpots
+                            if (reserved != null && total != null) {
+                                Spacer(modifier = Modifier.height(16.dp))
+                                EventMetadataRow(
+                                    iconRes = R.drawable.ic_detail_users,
+                                    text = "$reserved / $total spots reserved"
+                                )
+                                Spacer(modifier = Modifier.height(14.dp))
+                                SpotsProgressBar(
+                                    reserved = reserved,
+                                    total = total
+                                )
+                            }
                         }
 
                         Spacer(modifier = Modifier.height(22.dp))

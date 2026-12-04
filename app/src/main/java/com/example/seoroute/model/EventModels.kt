@@ -80,7 +80,11 @@ data class SeoEvent(
     val priceKrw: Int? = null,
     val latitude: Double? = null,
     val longitude: Double? = null
-)
+) {
+    // Free-open events have no capacity, so they are never sold out.
+    val isSoldOut: Boolean
+        get() = totalSpots != null && reservedSpots != null && reservedSpots >= totalSpots
+}
 
 data class BookedTicket(
     val id: String,
