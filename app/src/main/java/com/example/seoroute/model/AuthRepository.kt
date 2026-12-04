@@ -1,6 +1,7 @@
 package com.example.seoroute.model
 
 import android.content.Context
+import android.util.Base64
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
@@ -29,6 +30,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import org.json.JSONObject
 
 data class SignedInUser(
     val username: String,
@@ -117,11 +119,79 @@ object AuthRepository {
 
     val currentUser = mutableStateOf<SignedInUser?>(null)
 
+    private const val KEY_SESSION = "session"
+    private const val KEY_HAS_ACCOUNT = "has_account"
+
+    private val prefs
+        get() = FirebaseApp.getInstance().applicationContext
+            .getSharedPreferences("seoroute_session", Context.MODE_PRIVATE)
+
+    /** True once this install has registered or signed in; the Welcome screen is only for first-time users. */
+    val hasAccountHistory: Boolean
+        get() = prefs.getBoolean(KEY_HAS_ACCOUNT, false)
+
     private fun setCurrentAccount(account: SignedInUser?) {
         OrganizerRepository.clearAccountData()
         SampleEvents.clearAccountData()
         currentUser.value = account
+        saveSession(account)
     }
+
+    /** Keeps the backend session on the device so the app reopens signed in. The password is never stored. */
+    private fun saveSession(account: SignedInUser?) {
+        val token = SeoRouteApiClient.accessToken
+        val editor = prefs.edit()
+        if (account == null || token.isNullOrBlank()) {
+            editor.remove(KEY_SESSION)
+        } else {
+            editor.putBoolean(KEY_HAS_ACCOUNT, true).putString(
+                KEY_SESSION,
+                JSONObject()
+                    .put("token", token)
+                    .put("username", account.username)
+                    .put("email", account.email)
+                    .put("isOrganizer", account.isOrganizer)
+                    .put("role", account.role)
+                    .put("userId", account.userId)
+                    .put("organizerId", account.organizerId)
+                    .put("photoUrl", account.photoUrl)
+                    .toString()
+            )
+        }
+        editor.apply()
+    }
+
+    /**
+     * Opens the session saved on this device without a network call, so a restart lands straight on
+     * the home screen. Returns null when nothing is saved or the token is about to expire.
+     */
+    fun restoreSavedSession(): SignedInUser? {
+        currentUser.value?.let { return it }
+        val saved = prefs.getString(KEY_SESSION, null)
+            ?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return null
+        val token = saved.optString("token")
+        // An hour of margin so the token does not expire mid-use; Firebase users then get a fresh one in restoreSession().
+        if (jwtExpiryMillis(token) < System.currentTimeMillis() + 3_600_000L) return null
+        val account = SignedInUser(
+            username = saved.optString("username"),
+            email = saved.optString("email"),
+            password = "",
+            isOrganizer = saved.optBoolean("isOrganizer"),
+            role = saved.optString("role", "attendee"),
+            userId = saved.optString("userId").ifBlank { null },
+            organizerId = saved.optString("organizerId").ifBlank { null },
+            photoUrl = saved.optString("photoUrl").ifBlank { null }
+        )
+        SeoRouteApiClient.accessToken = token
+        currentUser.value = account
+        return account
+    }
+
+    /** Reads `exp` (seconds) from the JWT payload; 0 when the token cannot be read. */
+    private fun jwtExpiryMillis(token: String): Long = runCatching {
+        val payload = Base64.decode(token.split(".")[1], Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
+        JSONObject(String(payload)).getLong("exp") * 1000
+    }.getOrDefault(0L)
 
     fun signOut() {
         val firebase = FirebaseAuth.getInstance()
@@ -326,6 +396,7 @@ object AuthRepository {
             user.updateProfile(UserProfileChangeRequest.Builder().setDisplayName(name).build()).await()
             user.sendEmailVerification().await()
             firebase.signOut()
+            prefs.edit().putBoolean(KEY_HAS_ACCOUNT, true).apply()
             Result.success("Account created. We sent a verification link to $email. Open it, then sign in.")
         } catch (cancelled: CancellationException) {
             firebase.signOut()
@@ -403,7 +474,10 @@ object AuthRepository {
         val index = registeredUsers.indexOfFirst { it.email.equals(current.email, ignoreCase = true) }
         if (index >= 0) registeredUsers[index] = registeredUsers[index].copy(username = updated.username)
         // Skip if the user signed out or switched accounts while the request was running.
-        if (currentUser.value === current) currentUser.value = updated
+        if (currentUser.value === current) {
+            currentUser.value = updated
+            saveSession(updated)
+        }
         return Result.success(updated)
     }
 
