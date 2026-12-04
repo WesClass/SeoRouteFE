@@ -407,6 +407,18 @@ object AuthRepository {
         return Result.success(updated)
     }
 
+    /**
+     * Gate staff leave the organizer that added them (`POST /me/leave-organizer`) and continue as a
+     * normal attendee. The backend JWT stays valid: the role is read from the database per request.
+     */
+    suspend fun leaveOrganizer(): Result<SignedInUser> {
+        val current = currentUser.value ?: return Result.failure(IllegalStateException("You are not signed in."))
+        SeoRouteApiClient.leaveOrganizer().getOrElse { return Result.failure(it) }
+        val updated = current.copy(role = "attendee", organizerId = null, isOrganizer = false)
+        if (currentUser.value === current) setCurrentAccount(updated)
+        return Result.success(updated)
+    }
+
     private fun friendlyAuthError(failure: Exception): String = when (failure) {
         is FirebaseAuthInvalidUserException,
         is FirebaseAuthInvalidCredentialsException -> "Incorrect email or password."

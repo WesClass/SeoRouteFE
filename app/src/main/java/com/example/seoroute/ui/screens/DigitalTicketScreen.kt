@@ -58,43 +58,47 @@ import com.example.seoroute.ui.theme.SeoTextSecondary
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import kotlinx.coroutines.delay
-import kotlin.math.abs
 import kotlin.math.floor
 
 // Your Digital Ticket Page
 @Composable
 fun DigitalTicketScreen(
     event: SeoEvent = SampleEvents.futureSeoulMeetup,
+    ticketId: String? = null,
     onBackClick: () -> Unit,
     onDoneClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val ticket = SampleEvents.myTickets.firstOrNull { it.event.id == event.id }
+    // The caller passes the ticket id (My Tickets, booking success); the cache lookup is only a fallback.
+    val qrTicketId = ticketId ?: SampleEvents.myTickets.firstOrNull { it.event.id == event.id }?.id
     val session = SeoRouteApiClient.accessToken
-    var qrToken by remember(ticket?.id, session) { mutableStateOf<String?>(null) }
-    var qrError by remember(ticket?.id, session) { mutableStateOf<String?>(null) }
-    var retry by remember(ticket?.id, session) { mutableStateOf(0) }
+    var qrToken by remember(qrTicketId, session) { mutableStateOf<String?>(null) }
+    var qrError by remember(qrTicketId, session) { mutableStateOf<String?>(null) }
+    var retry by remember(qrTicketId, session) { mutableStateOf(0) }
 
-    LaunchedEffect(ticket?.id, session, retry) {
+    LaunchedEffect(qrTicketId, session, retry) {
         qrError = null
         qrToken = null
-        if (ticket == null || session.isNullOrBlank()) {
+        if (qrTicketId == null || session.isNullOrBlank()) {
             qrError = "Ticket QR unavailable."
             return@LaunchedEffect
         }
-        val payload = SeoRouteApiClient.fetchTicketQr(ticket.id).getOrElse {
+        val payload = SeoRouteApiClient.fetchTicketQr(qrTicketId).getOrElse {
             qrError = "Could not load the ticket QR."
             return@LaunchedEffect
         }
-        if (payload.ticketId != ticket.id || payload.ticketSecret.isBlank() || payload.periodSecs <= 0 ||
+        if (payload.ticketId != qrTicketId || payload.ticketSecret.isBlank() || payload.periodSecs <= 0 ||
             payload.algorithm != "HMAC-SHA256"
         ) {
             qrError = "The server returned invalid ticket QR data."
             return@LaunchedEffect
         }
         // The gate only accepts ±1 window, so follow the server's counter if this phone's clock is off.
-        val windowSkew = payload.counter - System.currentTimeMillis() / 1000L / payload.periodSecs
-        val skewSecs = if (payload.counter > 0 && abs(windowSkew) > 1) windowSkew * payload.periodSecs else 0L
+        val skewSecs = SeoRouteApiClient.qrClockSkewSeconds(
+            serverCounter = payload.counter,
+            periodSecs = payload.periodSecs,
+            nowUnixSeconds = System.currentTimeMillis() / 1000L
+        )
         while (true) {
             val now = System.currentTimeMillis()
             qrToken = SeoRouteApiClient.generateDynamicQrToken(
@@ -249,7 +253,7 @@ fun DigitalTicketScreen(
                                 } else {
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                         Text(qrError ?: "Loading ticket QR…", textAlign = TextAlign.Center)
-                                        if (qrError != null && ticket != null && !session.isNullOrBlank()) {
+                                        if (qrError != null && qrTicketId != null && !session.isNullOrBlank()) {
                                             androidx.compose.material3.TextButton(onClick = { retry++ }) {
                                                 Text("Retry")
                                             }

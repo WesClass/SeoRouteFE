@@ -83,9 +83,9 @@ sealed interface SeoRouteDestination {
     data class PublicEventDetail(val event: SeoEvent = SampleEvents.seoulCultureNight) : SeoRouteDestination
     data class ManagedEventDetail(val event: SeoEvent = SampleEvents.futureSeoulMeetup) : SeoRouteDestination
     data class ConfirmBooking(val event: SeoEvent = SampleEvents.futureSeoulMeetup) : SeoRouteDestination
-    data class BookingSuccess(val event: SeoEvent = SampleEvents.futureSeoulMeetup) : SeoRouteDestination
+    data class BookingSuccess(val event: SeoEvent = SampleEvents.futureSeoulMeetup, val ticketId: String? = null) : SeoRouteDestination
     data object MyTickets : SeoRouteDestination
-    data class DigitalTicket(val event: SeoEvent = SampleEvents.futureSeoulMeetup) : SeoRouteDestination
+    data class DigitalTicket(val event: SeoEvent = SampleEvents.futureSeoulMeetup, val ticketId: String? = null) : SeoRouteDestination
     data object SavedEvents : SeoRouteDestination
     data object Notifications : SeoRouteDestination
     data object UserProfile : SeoRouteDestination
@@ -188,8 +188,9 @@ fun SeoRouteApp(
         }
     }
 
-    // Fetch live public events on startup, and again when the translate toggle changes.
-    LaunchedEffect(EventTranslator.enabled.value) {
+    // Fetch live public events on startup, again when the translate toggle changes, and once more
+    // when the translation model finishes downloading (the first load shows the Korean text).
+    LaunchedEffect(EventTranslator.enabled.value, EventTranslator.modelReady.value) {
         SampleEvents.syncFromBackend()
     }
 
@@ -471,18 +472,18 @@ fun SeoRouteApp(
                         coroutineScope.launch {
                             val evt = destination.event
                             val result = if (evt.admissionType == "Free open") {
-                                SeoRouteApiClient.addInterest(evt.id).map { evt }
+                                SeoRouteApiClient.addInterest(evt.id).map { evt to null }
                             } else {
                                 SeoRouteApiClient.bookEvent(
                                     eventId = evt.id,
                                     isPaid = !evt.isFree,
                                     paymentMethod = paymentMethod
-                                ).map { it.event }
+                                ).map { it.event to it.id }
                             }
-                            result.onSuccess { bookedEvent ->
+                            result.onSuccess { (bookedEvent, ticketId) ->
                                 SampleEvents.syncFromBackend()
                                 if (currentDestination == destination) {
-                                    currentDestination = SeoRouteDestination.BookingSuccess(bookedEvent)
+                                    currentDestination = SeoRouteDestination.BookingSuccess(bookedEvent, ticketId)
                                 }
                             }.onFailure {
                                 bookingError = it.message ?: "Could not confirm the booking."
@@ -498,7 +499,7 @@ fun SeoRouteApp(
                 BookingSuccessScreen(
                     event = destination.event,
                     onViewMyTicketClick = {
-                        currentDestination = SeoRouteDestination.DigitalTicket(destination.event)
+                        currentDestination = SeoRouteDestination.DigitalTicket(destination.event, destination.ticketId)
                     },
                     onBackToDiscoverClick = {
                         selectedNavTab = NavTab.DISCOVER
@@ -512,8 +513,8 @@ fun SeoRouteApp(
                 MyTicketsScreen(
                     selectedNavTab = NavTab.TICKETS,
                     onNavTabSelected = handleBottomNavTabSelected,
-                    onViewDigitalTicketClick = { event ->
-                        currentDestination = SeoRouteDestination.DigitalTicket(event)
+                    onViewDigitalTicketClick = { ticket ->
+                        currentDestination = SeoRouteDestination.DigitalTicket(ticket.event, ticket.id)
                     },
                     modifier = modifier
                 )
@@ -522,6 +523,7 @@ fun SeoRouteApp(
             is SeoRouteDestination.DigitalTicket -> {
                 DigitalTicketScreen(
                     event = destination.event,
+                    ticketId = destination.ticketId,
                     onBackClick = {
                         selectedNavTab = NavTab.TICKETS
                         currentDestination = SeoRouteDestination.MyTickets
@@ -741,6 +743,12 @@ fun SeoRouteApp(
                     },
                     onSignOutClick = {
                         currentDestination = SeoRouteDestination.SignIn
+                    },
+                    onLeftStaff = {
+                        // Now a normal attendee: reload their tickets and events, then show Discover.
+                        coroutineScope.launch { SampleEvents.syncFromBackend() }
+                        selectedNavTab = NavTab.DISCOVER
+                        currentDestination = SeoRouteDestination.Discover
                     },
                     isTicketingStaffOnly = isTicketingStaffOnly,
                     modifier = modifier

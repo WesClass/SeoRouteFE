@@ -37,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -626,9 +627,20 @@ fun CreateEditEventScreen(
                             text = mode,
                             selected = admissionMode == mode,
                             onClick = { admissionMode = mode },
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f),
+                            // The API fixes the admission type at creation (tickets may already exist).
+                            enabled = isNewEvent
                         )
                     }
+                }
+                if (!isNewEvent) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "Admission type can't be changed after the event is created.",
+                        color = SlateSubtle,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Normal
+                    )
                 }
 
                 if (admissionMode == "Paid Ticket") {
@@ -846,13 +858,15 @@ private fun EditorPillOption(
     text: String,
     selected: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
 ) {
     Box(
         modifier = modifier
+            .alpha(if (enabled || selected) 1f else 0.5f)
             .clip(RoundedCornerShape(50))
             .background(if (selected) OrganizerBrandPurple else SlatePillBg)
-            .clickable { onClick() }
+            .clickable(enabled = enabled) { onClick() }
             .padding(vertical = 8.dp, horizontal = 8.dp),
         contentAlignment = Alignment.Center
     ) {
