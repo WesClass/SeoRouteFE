@@ -135,12 +135,16 @@ class MainActivity : ComponentActivity() {
         PushNotifications.createChannel(this)
         EventTranslator.init(this)
         enableEdgeToEdge()
+        // Saved session -> home screen; returning users -> Sign In; Welcome only on a fresh install.
+        val startDestination = AuthRepository.restoreSavedSession()?.let(::destinationFor)
+            ?: if (AuthRepository.hasAccountHistory) SeoRouteDestination.SignIn else SeoRouteDestination.Welcome
         setContent {
             SeoRouteTheme {
                 SeoRouteApp(
                     modifier = Modifier
                         .fillMaxSize()
-                        .statusBarsPadding()
+                        .statusBarsPadding(),
+                    initialDestination = startDestination
                 )
             }
         }
@@ -200,9 +204,14 @@ fun SeoRouteApp(
     // Stay signed in across app restarts: Firebase keeps the sign-in on the device, so swap it for a
     // new backend session and open the user's home screen.
     LaunchedEffect(isPreview) {
-        if (isPreview || AuthRepository.currentUser.value != null) return@LaunchedEffect
+        if (isPreview) return@LaunchedEffect
+        AuthRepository.currentUser.value?.let { restored ->
+            // Opened from the saved session; public events and tickets are synced by the effect above.
+            if (restored.isOrganizer) OrganizerRepository.syncFromBackend()
+            return@LaunchedEffect
+        }
         val user = AuthRepository.restoreSession() ?: return@LaunchedEffect
-        if (currentDestination == SeoRouteDestination.Welcome) {
+        if (currentDestination == SeoRouteDestination.Welcome || currentDestination == SeoRouteDestination.SignIn) {
             selectedNavTab = NavTab.DISCOVER
             currentDestination = destinationFor(user)
         }
@@ -257,6 +266,8 @@ fun SeoRouteApp(
 
     BackHandler(
         enabled = currentDestination !is SeoRouteDestination.Welcome &&
+            // Returning users start on Sign In, so Back there leaves the app instead of opening Welcome.
+            !(currentDestination is SeoRouteDestination.SignIn && AuthRepository.hasAccountHistory) &&
             currentDestination !is SeoRouteDestination.Discover &&
             currentDestination !is SeoRouteDestination.OrganizerDashboard &&
             currentDestination !is SeoRouteDestination.AdminOverview &&
