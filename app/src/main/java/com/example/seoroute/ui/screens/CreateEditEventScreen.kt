@@ -55,7 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.seoroute.R
@@ -662,8 +662,7 @@ fun CreateEditEventScreen(
                         value = priceText,
                         onValueChange = { priceText = it },
                         unit = "KRW",
-                        maxLength = 7,
-                        fieldWidth = 84.dp
+                        maxLength = 7
                     )
                 }
 
@@ -809,7 +808,7 @@ private fun ScheduleModeButton(
     }
 }
 
-/** Label + caption on the left, a small digits-only box and its unit on the right. */
+/** Label + caption, then a full-width digits-only field with its unit inside; the whole box is the touch target. */
 @Composable
 private fun EditorNumberRow(
     label: String,
@@ -817,49 +816,45 @@ private fun EditorNumberRow(
     value: String,
     onValueChange: (String) -> Unit,
     unit: String,
-    maxLength: Int,
-    fieldWidth: Dp = 64.dp
+    maxLength: Int
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(text = label, color = SlateInputText, fontSize = 12.sp, fontWeight = FontWeight.Normal)
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(text = caption, color = SlateSubtle, fontSize = 10.sp, fontWeight = FontWeight.Normal)
-        }
-
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .width(fieldWidth)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(SlateBg)
-                    .border(1.dp, SlateBorder, RoundedCornerShape(8.dp))
-                    .padding(horizontal = 9.dp, vertical = 7.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                BasicTextField(
-                    value = value,
-                    onValueChange = { next ->
-                        if (next.length <= maxLength && next.all { it.isDigit() }) onValueChange(next)
-                    },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    textStyle = TextStyle(
-                        color = Color(0xFF1E293B),
-                        fontSize = 12.sp,
-                        textAlign = TextAlign.Center
-                    ),
-                    cursorBrush = SolidColor(OrganizerBrandPurple),
-                    modifier = Modifier.fillMaxWidth()
-                )
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(text = label, color = SlateInputText, fontSize = 12.sp, fontWeight = FontWeight.Normal)
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(text = caption, color = SlateSubtle, fontSize = 10.sp, fontWeight = FontWeight.Normal)
+        Spacer(modifier = Modifier.height(8.dp))
+        BasicTextField(
+            value = value,
+            onValueChange = { next ->
+                if (next.length <= maxLength && next.all { it.isDigit() }) onValueChange(next)
+            },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            textStyle = TextStyle(color = Color(0xFF1E293B), fontSize = 15.sp),
+            cursorBrush = SolidColor(OrganizerBrandPurple),
+            modifier = Modifier.fillMaxWidth(),
+            decorationBox = { innerTextField ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(SlateBg)
+                        .border(1.dp, SlateBorder, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 15.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(modifier = Modifier.weight(1f)) {
+                        if (value.isEmpty()) {
+                            Text(text = "0", color = SlateSubtle, fontSize = 15.sp)
+                        }
+                        innerTextField()
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(text = unit, color = SlateCaption, fontSize = 13.sp, fontWeight = FontWeight.Normal)
+                }
             }
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(text = unit, color = SlateCaption, fontSize = 12.sp, fontWeight = FontWeight.Normal)
-        }
+        )
     }
 }
 

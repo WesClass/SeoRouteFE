@@ -1,6 +1,7 @@
 package com.example.seoroute.network
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -37,7 +38,16 @@ object EventTranslator {
     private fun preferences(context: Context) =
         context.getSharedPreferences("seoroute_prefs", Context.MODE_PRIVATE)
 
+    // Translations kept across app starts: on-device translation runs one text at a time, so redoing
+    // ~100 titles and venues on every launch kept Discover waiting.
+    private var savedTranslations: SharedPreferences? = null
+
     fun init(context: Context) {
+        val saved = context.getSharedPreferences("event_translations", Context.MODE_PRIVATE)
+        // shortcut: wipe everything past 5000 entries instead of evicting old ones; switch to an LRU file if that is too blunt.
+        if (saved.all.size > 5000) saved.edit().clear().apply()
+        saved.all.forEach { (korean, english) -> if (english is String) cache[korean] = english }
+        savedTranslations = saved
         enabled.value = preferences(context).getBoolean(KEY, true)
         if (enabled.value) startModelDownload()
     }
@@ -63,7 +73,10 @@ object EventTranslator {
         cache[text]?.let { return it }
         if (!modelReady.value) return text
         return try {
-            translator.translate(text).await().also { cache[text] = it }
+            translator.translate(text).await().also {
+                cache[text] = it
+                savedTranslations?.edit()?.putString(text, it)?.apply()
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

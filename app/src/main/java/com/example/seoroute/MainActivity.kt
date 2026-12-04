@@ -1,8 +1,10 @@
 package com.example.seoroute
 
 import android.Manifest
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -134,7 +136,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         PushNotifications.createChannel(this)
         EventTranslator.init(this)
-        enableEdgeToEdge()
+        // The app is light-only, so keep dark status/nav icons even when the phone is in dark mode.
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+        )
         // Saved session -> home screen; returning users -> Sign In; Welcome only on a fresh install.
         val startDestination = AuthRepository.restoreSavedSession()?.let(::destinationFor)
             ?: if (AuthRepository.hasAccountHistory) SeoRouteDestination.SignIn else SeoRouteDestination.Welcome
@@ -328,7 +334,9 @@ fun SeoRouteApp(
     AnimatedContent(
         targetState = currentDestination,
         transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(180)) },
-        label = "screen"
+        label = "screen",
+        // Opening/closing the filter sheet must not rebuild Explore, or its filters and search reset.
+        contentKey = { if (it is SeoRouteDestination.Explore) SeoRouteDestination.Explore::class else it }
     ) { screen ->
         when (val destination = screen) {
             is SeoRouteDestination.Welcome -> {
