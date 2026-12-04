@@ -53,6 +53,7 @@ import com.example.seoroute.model.SampleEvents
 import com.example.seoroute.model.SeoEvent
 import com.example.seoroute.network.ApiEventWeatherDto
 import com.example.seoroute.network.SeoRouteApiClient
+import com.example.seoroute.network.translatedText
 import com.example.seoroute.ui.components.EventBadgePill
 import com.example.seoroute.ui.components.IllustrativeLocationMap
 import com.example.seoroute.ui.components.KakaoLocationMap
@@ -279,17 +280,6 @@ fun EventDetailScreen(
                             lineHeight = 32.sp
                         )
 
-                        Spacer(modifier = Modifier.height(6.dp))
-
-                        // Subtitle
-                        Text(
-                            text = event.subtitle,
-                            color = SeoTextSecondary,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Normal,
-                            lineHeight = 16.sp
-                        )
-
                         Spacer(modifier = Modifier.height(24.dp))
 
                         // Metadata Rows
@@ -350,7 +340,7 @@ fun EventDetailScreen(
 
                         event.descriptionLines.forEachIndexed { index, line ->
                             Text(
-                                text = line,
+                                text = translatedText(line),
                                 color = SeoTextSecondary,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Normal,

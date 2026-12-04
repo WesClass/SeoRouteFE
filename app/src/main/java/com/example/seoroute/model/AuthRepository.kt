@@ -183,6 +183,9 @@ object AuthRepository {
             photoUrl = saved.optString("photoUrl").ifBlank { null }
         )
         SeoRouteApiClient.accessToken = token
+        // Drop the built-in sample events/tickets so they never mix into this account's lists.
+        OrganizerRepository.clearAccountData()
+        SampleEvents.clearAccountData()
         currentUser.value = account
         return account
     }

@@ -52,11 +52,22 @@ object PushNotifications {
                     if (runCatching { messaging.deleteToken().await() }.isFailure) return@withLock
                     prefs.edit().remove(REPLACE_TOKEN).remove(REGISTERED_TOKEN).apply()
                 }
-                val token = runCatching { messaging.token.await() }.getOrNull() ?: return@withLock
-                if (SeoRouteApiClient.accessToken != session) return@withLock
-                // Remember attempted registrations so sign-out can clean up even if the response is lost.
-                prefs.edit().putString(REGISTERED_TOKEN, token).apply()
-                val registered = SeoRouteApiClient.registerDeviceToken(session, token).isSuccess
+                suspend fun tryRegister(): Boolean {
+                    val token = runCatching { messaging.token.await() }.getOrNull() ?: return false
+                    if (SeoRouteApiClient.accessToken != session) return false
+                    // Remember attempted registrations so sign-out can clean up even if the response is lost.
+                    prefs.edit().putString(REGISTERED_TOKEN, token).apply()
+                    return SeoRouteApiClient.registerDeviceToken(session, token).isSuccess
+                }
+                var registered = tryRegister()
+                // A 409 means this token still belongs to an account that never signed out on this device
+                // (e.g. the app was closed and another account signed in). Get a fresh token and try once more;
+                // the backend drops the old row when FCM reports that token as unregistered.
+                if (!registered && SeoRouteApiClient.accessToken == session &&
+                    runCatching { messaging.deleteToken().await() }.isSuccess
+                ) {
+                    registered = tryRegister()
+                }
                 if (SeoRouteApiClient.accessToken == session) {
                     prefs.edit().putBoolean(DELIVERY_ENABLED, registered).apply()
                 }

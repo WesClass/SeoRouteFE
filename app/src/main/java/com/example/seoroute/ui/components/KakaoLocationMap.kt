@@ -73,9 +73,12 @@ object KakaoMaps {
 
     /** Opens the place in the Kakao Map app, or kakao map web if the app is not installed. */
     fun openInKakaoMap(context: Context, name: String, latitude: Double, longitude: Double) {
+        // The https link opens the browser (the app doesn't claim it), so try the app's own scheme first.
+        val app = Uri.parse("kakaomap://look?p=$latitude,$longitude")
         val label = name.replace(",", " ").ifBlank { "Venue" }
-        val uri = Uri.parse("https://map.kakao.com/link/map/${Uri.encode(label)},$latitude,$longitude")
-        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+        val web = Uri.parse("https://map.kakao.com/link/map/${Uri.encode(label)},$latitude,$longitude")
+        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, app)) }
+            .recoverCatching { context.startActivity(Intent(Intent.ACTION_VIEW, web)) }
     }
 }
 
