@@ -1,5 +1,6 @@
 package com.example.seoroute.network
 
+import android.util.Log
 import com.example.seoroute.BuildConfig
 import com.example.seoroute.R
 import com.example.seoroute.model.BookedTicket
@@ -36,6 +37,8 @@ import org.json.JSONObject
 import retrofit2.Response
 import retrofit2.Retrofit
 import retrofit2.converter.scalars.ScalarsConverterFactory
+import java.io.IOException
+import java.net.SocketTimeoutException
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -158,7 +161,18 @@ object SeoRouteApiClient {
         if (original.header("Authorization") == null && !token.isNullOrBlank()) {
             builder.header("Authorization", "Bearer $token")
         }
-        chain.proceed(builder.build())
+        try {
+            chain.proceed(builder.build())
+        } catch (e: IOException) {
+            // Raw OkHttp messages ("Unable to resolve host api...") leak the API host to users.
+            throw IOException(
+                when (e) {
+                    is SocketTimeoutException -> "The server took too long to respond. Please try again."
+                    else -> "Can't reach the server. Please check your internet connection and try again."
+                },
+                e
+            )
+        }
     }
 
     private val loggingInterceptor = HttpLoggingInterceptor().apply {
@@ -208,10 +222,30 @@ object SeoRouteApiClient {
         val apiErrorMsg = runCatching {
             JSONObject(errorText).optJSONObject("error")?.optString("message")
         }.getOrNull()
+        // Endpoint and status stay in logcat for debugging; users only see a readable message.
+        Log.w("SeoRouteApi", "HTTP ${response.code()} from $endpointLabel: $errorText")
         throw IllegalStateException(
-            apiErrorMsg?.takeIf { it.isNotBlank() }
-                ?: "HTTP ${response.code()} error from $endpointLabel"
+            apiErrorMsg?.takeIf { it.isNotBlank() && !it.startsWithAny(TECHNICAL_ERROR_PREFIXES) }
+                ?: friendlyHttpError(response.code())
         )
+    }
+
+    // Backend extractor rejections echo deserializer text; that's an app bug, not something the user can fix.
+    private val TECHNICAL_ERROR_PREFIXES = listOf("Invalid JSON body", "Invalid query parameters", "Invalid path parameter")
+
+    private fun String.startsWithAny(prefixes: List<String>) = prefixes.any { startsWith(it) }
+
+    private fun friendlyHttpError(code: Int): String = when (code) {
+        400, 422 -> "Some of the information sent was not valid. Please check it and try again."
+        401 -> "Your session has expired. Please sign in again."
+        403 -> "You don't have permission to do that."
+        404 -> "We couldn't find what you were looking for. It may have been removed."
+        408, 504, 524 -> "The server took too long to respond. Please try again."
+        409 -> "This conflicts with existing data. Please refresh and try again."
+        413 -> "The file is too large. Please choose a smaller one."
+        429 -> "Too many requests. Please wait a moment and try again."
+        in 500..599 -> "The server is unavailable right now. Please try again later."
+        else -> "Something went wrong. Please try again."
     }
 
     // -------------------------------------------------------------------------
