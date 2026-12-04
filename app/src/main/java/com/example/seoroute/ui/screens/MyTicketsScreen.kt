@@ -23,14 +23,24 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalInspectionMode
+import com.example.seoroute.network.SeoRouteApiClient
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.launch
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -53,26 +63,60 @@ import com.example.seoroute.ui.theme.SeoSurface
 import com.example.seoroute.ui.theme.SeoTextPrimary
 import com.example.seoroute.ui.theme.SeoTextSecondary
 
+/** One My Tickets tab: the pages loaded so far from `GET /me/tickets?scope=…`. */
+private class TicketTabState {
+    val tickets = mutableStateListOf<BookedTicket>()
+    var nextPage by mutableIntStateOf(1)
+    var hasMore by mutableStateOf(true)
+    var loading by mutableStateOf(false)
+    var error by mutableStateOf<String?>(null)
+}
+
 // Your Ticket Page
 @Composable
 fun MyTicketsScreen(
     selectedNavTab: NavTab = NavTab.TICKETS,
     onNavTabSelected: (NavTab) -> Unit,
-    onViewDigitalTicketClick: (SeoEvent) -> Unit,
+    onViewDigitalTicketClick: (BookedTicket) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var selectedFilter by remember { mutableStateOf("Upcoming") }
     val ticketFilters = listOf("Upcoming", "Past", "Cancelled")
-    val now = java.time.Instant.now()
-    val visibleTickets = SampleEvents.myTickets.filter { ticket ->
-        val cancelled = ticket.statusText == "CANCELLED" || ticket.eventStatus.equals("cancelled", ignoreCase = true)
-        val past = ticket.statusText == "ATTENDED" || ticket.eventStatus.equals("ended", ignoreCase = true) ||
-            ticket.eventEndsAt?.let { !it.isAfter(now) } == true
-        when (selectedFilter) {
-            "Cancelled" -> cancelled
-            "Past" -> !cancelled && past
-            else -> !cancelled && !past
+    // The server filters and orders each tab, 20 tickets per page, so a long history stays fast.
+    val tabs = remember { ticketFilters.associateWith { TicketTabState() } }
+    val tab = tabs.getValue(selectedFilter)
+    val visibleTickets = tab.tickets
+    val scrollState = rememberScrollState()
+    val coroutineScope = rememberCoroutineScope()
+    val isPreview = LocalInspectionMode.current
+
+    fun loadNextPage(state: TicketTabState, scope: String) {
+        if (state.loading || !state.hasMore) return
+        state.loading = true
+        state.error = null
+        coroutineScope.launch {
+            SeoRouteApiClient.fetchMyTicketsPage(scope = scope, page = state.nextPage)
+                .onSuccess { page ->
+                    state.tickets += page.tickets
+                    state.nextPage += 1
+                    state.hasMore = page.hasMore
+                }
+                .onFailure { state.error = it.message ?: "Could not load tickets." }
+            state.loading = false
         }
+    }
+
+    // Loads the first page when a tab opens, then the next one whenever the list nears its end.
+    LaunchedEffect(selectedFilter, isPreview) {
+        if (isPreview) return@LaunchedEffect
+        val state = tabs.getValue(selectedFilter)
+        snapshotFlow {
+            scrollState.maxValue - scrollState.value < 600 &&
+                state.hasMore && !state.loading && state.error == null
+        }
+            .distinctUntilChanged()
+            .filter { it }
+            .collect { loadNextPage(state, selectedFilter.lowercase()) }
     }
 
     Scaffold(
@@ -89,7 +133,7 @@ fun MyTicketsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .padding(horizontal = 24.dp)
         ) {
             Spacer(modifier = Modifier.height(20.dp))
@@ -140,21 +184,39 @@ fun MyTicketsScreen(
             Column(
                 verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
-                if (visibleTickets.isEmpty()) {
+                if (visibleTickets.isEmpty() && !tab.loading && !tab.hasMore) {
                     Text("No ${selectedFilter.lowercase()} tickets.", color = SeoTextSecondary)
                 }
                 visibleTickets.forEach { ticket ->
                     if (ticket.isHeroLayout) {
                         HeroTicketCard(
                             ticket = ticket,
-                            onClick = { onViewDigitalTicketClick(ticket.event) }
+                            onClick = { onViewDigitalTicketClick(ticket) }
                         )
                     } else {
                         CompactTicketCard(
                             ticket = ticket,
-                            onClick = { onViewDigitalTicketClick(ticket.event) }
+                            onClick = { onViewDigitalTicketClick(ticket) }
                         )
                     }
+                }
+                if (tab.loading) {
+                    Text(
+                        text = if (visibleTickets.isEmpty()) "Loading tickets…" else "Loading more…",
+                        color = SeoTextSecondary,
+                        fontSize = 12.sp,
+                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                    )
+                }
+                tab.error?.let { message ->
+                    Text(
+                        text = "$message Tap to retry.",
+                        color = SeoPrimary,
+                        fontSize = 12.sp,
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .clickable { tab.error = null }
+                    )
                 }
             }
 

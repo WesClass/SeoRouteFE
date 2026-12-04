@@ -38,7 +38,7 @@ SeoRoute is an Android app for discovering events in Seoul, reserving tickets, a
 ## Tech stack
 
 - **Android UI** — Kotlin, Jetpack Compose, and Material 3. Minimum SDK 34, compile and target SDK 37.
-- **Networking and sessions** — Retrofit, OkHttp, Kotlin coroutines, JSON mapping, and AndroidX DataStore for the backend session.
+- **Networking and sessions** — Retrofit, OkHttp, Kotlin coroutines, and JSON mapping. The backend session is kept in memory and renewed from the saved Firebase sign-in when the app starts.
 - **Ticket QR** - ZXing Core for encoding, HMAC-SHA256 for rotating ticket tokens, and CameraX with bundled ML Kit Barcode Scanning for decoding.
 - **Firebase** - Email/password and Google sign-in use Firebase Authentication. Google sign-in goes through Android Credential Manager. Firebase Cloud Messaging is wired up for event updates, with device testing pending.
 - **Build** — Gradle Kotlin DSL, the Gradle wrapper, and a version catalog.
@@ -101,12 +101,11 @@ If the inbox updates but push is missing, ask the backend team to verify that `/
 1. Open the repository in Android Studio and install Android SDK 37. The Gradle daemon configuration targets JDK 25.
 2. Obtain the team's Firebase Android configuration for `com.example.seoroute` and place it at `app/google-services.json`. Git ignores this file.
    For Google sign-in, register the build signing key's SHA-1 and SHA-256 fingerprints in the Firebase project and use the current configuration file.
-3. For the Kakao map and "Select Address" search, ask the team for the Kakao keys and add them to `local.properties` (Git ignores this file):
+3. For the Kakao map, ask the team for the Kakao native app key and add it to `local.properties` (Git ignores this file):
    ```
    KAKAO_NATIVE_APP_KEY=...
-   KAKAO_REST_API_KEY=...
    ```
-   Your debug key hash must be registered on the Kakao app's native app key. Without the keys the app falls back to the illustrative map. The Kakao map SDK ships ARM libraries only, so on an x86_64 emulator install with `adb install --abi arm64-v8a app/build/outputs/apk/debug/app-debug.apk`.
+   "Select Address" search runs on the backend (`GET /geo/search`), so the Kakao REST key lives only on the server. Your debug key hash must be registered on the Kakao app's native app key. Without the keys the app falls back to the illustrative map. The Kakao map SDK ships ARM libraries only, so on an x86_64 emulator install with `adb install --abi arm64-v8a app/build/outputs/apk/debug/app-debug.apk`.
 4. Sync Gradle and run the `app` configuration on an emulator or device running API 34 or later. Backend-dependent flows require network access and an account supported by the deployed environment.
 
 To build a debug APK from the repository root, run `./gradlew :app:assembleDebug` on macOS/Linux or `.\gradlew.bat :app:assembleDebug` in Windows PowerShell.

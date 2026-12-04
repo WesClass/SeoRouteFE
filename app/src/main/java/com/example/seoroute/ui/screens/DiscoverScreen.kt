@@ -32,6 +32,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.seoroute.R
@@ -338,7 +339,10 @@ private fun FeaturedEventCard(
                 color = SeoSurface,
                 fontSize = 23.sp,
                 fontWeight = FontWeight.Bold,
-                lineHeight = 28.sp
+                lineHeight = 28.sp,
+                // The card has a fixed height; a third line would grow upward into the badge.
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
@@ -346,7 +350,9 @@ private fun FeaturedEventCard(
                 color = SeoSurface,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
-                lineHeight = 15.sp
+                lineHeight = 15.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }

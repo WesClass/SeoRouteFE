@@ -36,6 +36,7 @@ import com.example.seoroute.model.OrganizerNavTab
 import com.example.seoroute.model.OrganizerRepository
 import com.example.seoroute.model.SampleEvents
 import com.example.seoroute.model.SeoEvent
+import com.example.seoroute.model.SignedInUser
 import com.example.seoroute.model.VibeCategory
 import com.example.seoroute.network.EventTranslator
 import com.example.seoroute.network.PushNotifications
@@ -82,9 +83,9 @@ sealed interface SeoRouteDestination {
     data class PublicEventDetail(val event: SeoEvent = SampleEvents.seoulCultureNight) : SeoRouteDestination
     data class ManagedEventDetail(val event: SeoEvent = SampleEvents.futureSeoulMeetup) : SeoRouteDestination
     data class ConfirmBooking(val event: SeoEvent = SampleEvents.futureSeoulMeetup) : SeoRouteDestination
-    data class BookingSuccess(val event: SeoEvent = SampleEvents.futureSeoulMeetup) : SeoRouteDestination
+    data class BookingSuccess(val event: SeoEvent = SampleEvents.futureSeoulMeetup, val ticketId: String? = null) : SeoRouteDestination
     data object MyTickets : SeoRouteDestination
-    data class DigitalTicket(val event: SeoEvent = SampleEvents.futureSeoulMeetup) : SeoRouteDestination
+    data class DigitalTicket(val event: SeoEvent = SampleEvents.futureSeoulMeetup, val ticketId: String? = null) : SeoRouteDestination
     data object SavedEvents : SeoRouteDestination
     data object Notifications : SeoRouteDestination
     data object UserProfile : SeoRouteDestination
@@ -112,6 +113,16 @@ sealed interface SeoRouteDestination {
     data object AdminOverview : SeoRouteDestination
     data object AdminConsole : SeoRouteDestination
     data object AdminManageOrganizers : SeoRouteDestination
+}
+
+/** The home screen for the signed-in user's role. */
+private fun destinationFor(user: SignedInUser): SeoRouteDestination = when {
+    user.isAdmin -> SeoRouteDestination.AdminOverview
+    user.isTicketingStaffOnly -> SeoRouteDestination.AttendeeManagement(
+        eventTitle = OrganizerRepository.getCurrentAssignedEvent().title
+    )
+    user.isOrganizer -> SeoRouteDestination.OrganizerDashboard
+    else -> SeoRouteDestination.Discover
 }
 
 class MainActivity : ComponentActivity() {
@@ -177,10 +188,21 @@ fun SeoRouteApp(
         }
     }
 
-    // Initialize DataStore token persistence & fetch live public events from BuildConfig.BASE_URL on startup, and again when the translate toggle changes
-    LaunchedEffect(EventTranslator.enabled.value) {
-        SeoRouteApiClient.initDataStore(appContext)
+    // Fetch live public events on startup, again when the translate toggle changes, and once more
+    // when the translation model finishes downloading (the first load shows the Korean text).
+    LaunchedEffect(EventTranslator.enabled.value, EventTranslator.modelReady.value) {
         SampleEvents.syncFromBackend()
+    }
+
+    // Stay signed in across app restarts: Firebase keeps the sign-in on the device, so swap it for a
+    // new backend session and open the user's home screen.
+    LaunchedEffect(isPreview) {
+        if (isPreview || AuthRepository.currentUser.value != null) return@LaunchedEffect
+        val user = AuthRepository.restoreSession() ?: return@LaunchedEffect
+        if (currentDestination == SeoRouteDestination.Welcome) {
+            selectedNavTab = NavTab.DISCOVER
+            currentDestination = destinationFor(user)
+        }
     }
 
     val handleBottomNavTabSelected: (NavTab) -> Unit = { tab ->
@@ -350,14 +372,7 @@ fun SeoRouteApp(
                 CreateAccountScreen(
                     onGoogleSignInSuccess = { user ->
                         selectedNavTab = NavTab.DISCOVER
-                        currentDestination = when {
-                            user.isAdmin -> SeoRouteDestination.AdminOverview
-                            user.isTicketingStaffOnly -> SeoRouteDestination.AttendeeManagement(
-                                eventTitle = OrganizerRepository.getCurrentAssignedEvent().title
-                            )
-                            user.isOrganizer -> SeoRouteDestination.OrganizerDashboard
-                            else -> SeoRouteDestination.Discover
-                        }
+                        currentDestination = destinationFor(user)
                     },
                     onCreateAccountSuccess = {
                         selectedNavTab = NavTab.DISCOVER
@@ -450,24 +465,25 @@ fun SeoRouteApp(
                             SeoRouteDestination.PublicEventDetail(destination.event)
                         }
                     },
-                    onConfirmBooking = {
+                    onConfirmBooking = { paymentMethod ->
                         if (submitting) return@ConfirmBookingScreen
                         submitting = true
                         bookingError = null
                         coroutineScope.launch {
                             val evt = destination.event
                             val result = if (evt.admissionType == "Free open") {
-                                SeoRouteApiClient.addInterest(evt.id).map { evt }
+                                SeoRouteApiClient.addInterest(evt.id).map { evt to null }
                             } else {
                                 SeoRouteApiClient.bookEvent(
                                     eventId = evt.id,
-                                    isPaid = !evt.isFree
-                                ).map { it.event }
+                                    isPaid = !evt.isFree,
+                                    paymentMethod = paymentMethod
+                                ).map { it.event to it.id }
                             }
-                            result.onSuccess { bookedEvent ->
+                            result.onSuccess { (bookedEvent, ticketId) ->
                                 SampleEvents.syncFromBackend()
                                 if (currentDestination == destination) {
-                                    currentDestination = SeoRouteDestination.BookingSuccess(bookedEvent)
+                                    currentDestination = SeoRouteDestination.BookingSuccess(bookedEvent, ticketId)
                                 }
                             }.onFailure {
                                 bookingError = it.message ?: "Could not confirm the booking."
@@ -483,7 +499,7 @@ fun SeoRouteApp(
                 BookingSuccessScreen(
                     event = destination.event,
                     onViewMyTicketClick = {
-                        currentDestination = SeoRouteDestination.DigitalTicket(destination.event)
+                        currentDestination = SeoRouteDestination.DigitalTicket(destination.event, destination.ticketId)
                     },
                     onBackToDiscoverClick = {
                         selectedNavTab = NavTab.DISCOVER
@@ -497,8 +513,8 @@ fun SeoRouteApp(
                 MyTicketsScreen(
                     selectedNavTab = NavTab.TICKETS,
                     onNavTabSelected = handleBottomNavTabSelected,
-                    onViewDigitalTicketClick = { event ->
-                        currentDestination = SeoRouteDestination.DigitalTicket(event)
+                    onViewDigitalTicketClick = { ticket ->
+                        currentDestination = SeoRouteDestination.DigitalTicket(ticket.event, ticket.id)
                     },
                     modifier = modifier
                 )
@@ -507,6 +523,7 @@ fun SeoRouteApp(
             is SeoRouteDestination.DigitalTicket -> {
                 DigitalTicketScreen(
                     event = destination.event,
+                    ticketId = destination.ticketId,
                     onBackClick = {
                         selectedNavTab = NavTab.TICKETS
                         currentDestination = SeoRouteDestination.MyTickets
@@ -726,6 +743,12 @@ fun SeoRouteApp(
                     },
                     onSignOutClick = {
                         currentDestination = SeoRouteDestination.SignIn
+                    },
+                    onLeftStaff = {
+                        // Now a normal attendee: reload their tickets and events, then show Discover.
+                        coroutineScope.launch { SampleEvents.syncFromBackend() }
+                        selectedNavTab = NavTab.DISCOVER
+                        currentDestination = SeoRouteDestination.Discover
                     },
                     isTicketingStaffOnly = isTicketingStaffOnly,
                     modifier = modifier

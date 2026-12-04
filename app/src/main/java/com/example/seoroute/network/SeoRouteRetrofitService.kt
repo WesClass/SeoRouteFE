@@ -27,6 +27,10 @@ interface SeoRouteRetrofitService {
     @PATCH("me")
     suspend fun updateMe(@Body body: RequestBody): Response<String>
 
+    // Address search proxied by the backend, which holds the Kakao REST key.
+    @GET("geo/search")
+    suspend fun searchPlaces(@Query("q") query: String): Response<String>
+
     @GET("events")
     suspend fun getPublicEvents(
         @Query("q") query: String? = null,
@@ -57,7 +61,9 @@ interface SeoRouteRetrofitService {
     @GET("me/tickets")
     suspend fun getMyTickets(
         @Query("page") page: Int = 1,
-        @Query("per_page") perPage: Int = 30
+        @Query("per_page") perPage: Int = 30,
+        // upcoming | past | cancelled (the My Tickets tabs); null = every ticket, newest booking first.
+        @Query("scope") scope: String? = null
     ): Response<String>
 
     @GET("me/interests")
@@ -142,8 +148,14 @@ interface SeoRouteRetrofitService {
     @GET("admin/users")
     suspend fun getAdminUsers(
         @Query("role") role: String? = null,
-        @Query("organizer_id") organizerId: String? = null
+        @Query("organizer_id") organizerId: String? = null,
+        @Query("q") query: String? = null,
+        @Query("page") page: Int = 1,
+        @Query("per_page") perPage: Int = 20
     ): Response<String>
+
+    @POST("me/leave-organizer")
+    suspend fun leaveOrganizer(@Body body: RequestBody): Response<String>
 
     @PATCH("admin/users/{id}/role")
     suspend fun updateAdminUserRole(@Path("id") userId: String, @Body body: RequestBody): Response<String>

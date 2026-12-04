@@ -16,6 +16,14 @@ import java.util.concurrent.ConcurrentHashMap
 object EventTranslator {
     private const val KEY = "translate_events_en"
     val enabled = mutableStateOf(true)
+
+    /**
+     * True once the ~30 MB Korean→English model is on the device. Until then [translate] returns the
+     * Korean text at once instead of waiting for the download; screens that sync on this flag
+     * reload in English when it flips.
+     */
+    val modelReady = mutableStateOf(false)
+    private var downloading = false
     private val cache = ConcurrentHashMap<String, String>()
     private val translator by lazy {
         Translation.getClient(
@@ -31,23 +39,35 @@ object EventTranslator {
 
     fun init(context: Context) {
         enabled.value = preferences(context).getBoolean(KEY, true)
+        if (enabled.value) startModelDownload()
     }
 
     fun setEnabled(context: Context, value: Boolean) {
         preferences(context).edit().putBoolean(KEY, value).apply()
         enabled.value = value
+        if (value) startModelDownload()
+    }
+
+    /** Downloads the model in the background (returns at once if it is already on the device). */
+    private fun startModelDownload() {
+        if (modelReady.value || downloading) return
+        downloading = true
+        translator.downloadModelIfNeeded()
+            .addOnSuccessListener { modelReady.value = true }
+            // Offline: keep showing Korean; the next app start or toggle tries again.
+            .addOnCompleteListener { downloading = false }
     }
 
     suspend fun translate(text: String): String {
         if (!enabled.value || text.none { it in '가'..'힣' }) return text
         cache[text]?.let { return it }
+        if (!modelReady.value) return text
         return try {
-            translator.downloadModelIfNeeded().await()
             translator.translate(text).await().also { cache[text] = it }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            text // offline before the model is downloaded: show the original Korean
+            text // translation failed: show the original Korean
         }
     }
 
@@ -81,6 +101,6 @@ object EventTranslator {
  */
 @Composable
 fun translatedText(text: String): String =
-    produceState(initialValue = text, text, EventTranslator.enabled.value) {
+    produceState(initialValue = text, text, EventTranslator.enabled.value, EventTranslator.modelReady.value) {
         value = EventTranslator.translateMixed(text)
     }.value

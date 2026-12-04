@@ -93,7 +93,9 @@ data class OrganizerEventItem(
     // Set from the API or the address search; sent back on create/edit so the event has a map location.
     val district: String? = null,
     val latitude: Double? = null,
-    val longitude: Double? = null
+    val longitude: Double? = null,
+    // Ticket price in KRW; only used for "Paid Ticket" events.
+    val price: Int = 0
 ) {
     val summaryMetaText: String
         get() = "$dateLabel · $bookedCount/$capacityLimit booked"

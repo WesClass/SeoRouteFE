@@ -63,7 +63,6 @@ import com.example.seoroute.model.AuthRepository
 import com.example.seoroute.model.OrganizerEventItem
 import com.example.seoroute.model.OrganizerEventStatus
 import com.example.seoroute.model.OrganizerRepository
-import com.example.seoroute.network.ApiUserDto
 import com.example.seoroute.network.SeoRouteApiClient
 import com.example.seoroute.ui.components.AdminBottomNavBar
 import com.example.seoroute.ui.theme.SeoBackground
@@ -947,11 +946,16 @@ fun AdminManageOrganizersScreen(
     var assignmentAgency by remember { mutableStateOf<AdminAgencyItem?>(null) }
     var removingAccess by remember { mutableStateOf(false) }
     val isAdmin = AuthRepository.currentUser.value?.isAdmin == true
+    val coroutineScope = rememberCoroutineScope()
+    val agencies = OrganizerRepository.adminAgenciesList
+    val scrollState = rememberScrollState()
+
+    // Assign / remove organizer access opens as its own page with server-side search.
     assignmentAgency?.let { agency ->
-        OrganizerAccessDialog(
+        OrganizerAccessScreen(
             agency = agency,
             removingAccess = removingAccess,
-            onDismiss = { assignmentAgency = null },
+            onBack = { assignmentAgency = null },
             onSaved = { email ->
                 statusBanner = if (removingAccess) {
                     "Organizer access removed for $email. Ask them to sign in again."
@@ -959,12 +963,11 @@ fun AdminManageOrganizersScreen(
                     "$email can sign in as an organizer for ${agency.name}."
                 }
                 assignmentAgency = null
-            }
+            },
+            modifier = modifier
         )
+        return
     }
-    val coroutineScope = rememberCoroutineScope()
-    val agencies = OrganizerRepository.adminAgenciesList
-    val scrollState = rememberScrollState()
 
     val filteredAgencies = if (searchQuery.isBlank()) {
         agencies
@@ -1317,117 +1320,6 @@ fun AdminManageOrganizersScreen(
             Spacer(modifier = Modifier.height(28.dp))
         }
     }
-}
-
-@Composable
-private fun OrganizerAccessDialog(
-    agency: AdminAgencyItem,
-    removingAccess: Boolean,
-    onDismiss: () -> Unit,
-    onSaved: (String) -> Unit
-) {
-    var email by remember(agency.id) { mutableStateOf("") }
-    var selectedUser by remember(agency.id) { mutableStateOf<ApiUserDto?>(null) }
-    var pending by remember(agency.id) { mutableStateOf(false) }
-    var error by remember(agency.id) { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
-    val user = selectedUser
-
-    AlertDialog(
-        onDismissRequest = { if (!pending) onDismiss() },
-        title = { Text(if (removingAccess) "Remove organizer access" else "Assign organizer") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    if (removingAccess) "Enter the sign-in email of an organizer for ${agency.name}."
-                    else "Enter the Google sign-in email for someone who has already signed in to SeoRoute."
-                )
-                AgencyFormField(
-                    value = email,
-                    onValueChange = {
-                        if (!pending) {
-                            email = it
-                            selectedUser = null
-                            error = null
-                        }
-                    },
-                    label = "Google sign-in email",
-                    keyboardType = androidx.compose.ui.text.input.KeyboardType.Email
-                )
-                if (user != null) {
-                    val account = "${user.name.ifBlank { user.email }} (${user.email})"
-                    if (removingAccess) {
-                        Text("Remove $account from ${agency.name}? Their role will change to attendee.")
-                    } else {
-                        Text("Assign $account to ${agency.name}?")
-                        Text("Current role: ${user.role}. This assignment sets their role to organizer.")
-                    }
-                }
-                error?.let { Text(it, color = Color(0xFFB91C1C)) }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                enabled = !pending && android.util.Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches(),
-                onClick = {
-                    pending = true
-                    error = null
-                    val lookupEmail = email.trim()
-                    scope.launch {
-                        try {
-                            if (user == null) {
-                                val usersResult = if (removingAccess) {
-                                    SeoRouteApiClient.fetchAdminUsers(role = "organizer", organizerId = agency.id)
-                                } else SeoRouteApiClient.fetchAdminUsers()
-                                usersResult.onSuccess { users ->
-                                    val match = users.firstOrNull { it.email.equals(lookupEmail, ignoreCase = true) }
-                                    when {
-                                        removingAccess && (match == null || match.role != "organizer" ||
-                                            match.organizerId != agency.id) ->
-                                            error = "No organizer with that email was found for this agency."
-                                        match == null -> error = "No match among the latest 200 users. Check the email and ask them to sign in first."
-                                        match.id.isBlank() || (!removingAccess && !match.isActive) -> error = "This account is unavailable."
-                                        match.role.equals("admin", ignoreCase = true) -> error = "Platform admin accounts cannot be assigned here."
-                                        else -> selectedUser = match
-                                    }
-                                }.onFailure { error = it.message ?: "Could not look up the account." }
-                            } else {
-                                val result = if (removingAccess) {
-                                    val current = SeoRouteApiClient.fetchAdminUsers(role = "organizer", organizerId = agency.id)
-                                        .getOrElse {
-                                            error = it.message ?: "Could not verify current organizer access."
-                                            return@launch
-                                        }
-                                    if (current.none { it.id == user.id && it.role == "organizer" && it.organizerId == agency.id }) {
-                                        selectedUser = null
-                                        error = "This account is no longer an organizer for this agency."
-                                        return@launch
-                                    }
-                                    SeoRouteApiClient.removeOrganizerAccess(user.id)
-                                } else {
-                                    SeoRouteApiClient.assignOrganizerUser(user.id, agency.id)
-                                }
-                                result.onSuccess { onSaved(user.email) }
-                                    .onFailure { error = it.message ?: "Could not update organizer access." }
-                            }
-                        } finally {
-                            pending = false
-                        }
-                    }
-                }
-            ) {
-                Text(when {
-                    pending -> "Working…"
-                    user == null -> "Find account"
-                    removingAccess -> "Remove access"
-                    else -> "Confirm assignment"
-                })
-            }
-        },
-        dismissButton = {
-            TextButton(enabled = !pending, onClick = onDismiss) { Text("Close") }
-        }
-    )
 }
 
 @Composable

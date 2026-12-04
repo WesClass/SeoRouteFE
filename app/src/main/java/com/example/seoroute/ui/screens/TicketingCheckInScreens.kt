@@ -25,10 +25,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -81,10 +83,15 @@ fun AttendeeManagementScreen(
     onBackClick: () -> Unit,
     onOpenScannerClick: (AttendeeCheckInItem?) -> Unit = {},
     onSignOutClick: () -> Unit = {},
+    onLeftStaff: () -> Unit = {},
     isTicketingStaffOnly: Boolean = AuthRepository.currentUser.value?.isTicketingStaffOnly == true,
     modifier: Modifier = Modifier
 ) {
     var searchQuery by remember { mutableStateOf("") }
+    var confirmLeave by remember { mutableStateOf(false) }
+    var leaving by remember { mutableStateOf(false) }
+    var leaveError by remember { mutableStateOf<String?>(null) }
+    val coroutineScope = rememberCoroutineScope()
     val assignedEvents = OrganizerRepository.getAvailableAssignedEvents()
     var selectedEventIdx by OrganizerRepository.selectedTicketingEventIndex
     val safeIdx = selectedEventIdx.coerceIn(0, (assignedEvents.size - 1).coerceAtLeast(0))
@@ -433,8 +440,59 @@ fun AttendeeManagementScreen(
                 }
             }
 
+            // Organizers add gate staff without asking first, so staff can always step out.
+            if (isTicketingStaffOnly) {
+                Spacer(modifier = Modifier.height(24.dp))
+                Text(
+                    text = "Not part of this team? Leave staff role",
+                    color = SeoTextSecondary,
+                    fontSize = 12.sp,
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .clickable(enabled = !leaving) { confirmLeave = true }
+                        .padding(8.dp)
+                )
+                leaveError?.let {
+                    Text(
+                        text = it,
+                        color = Color(0xFFD92D20),
+                        fontSize = 11.sp,
+                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                    )
+                }
+            }
+
             Spacer(modifier = Modifier.height(28.dp))
         }
+    }
+
+    if (confirmLeave) {
+        AlertDialog(
+            onDismissRequest = { if (!leaving) confirmLeave = false },
+            title = { Text("Leave staff role?") },
+            text = {
+                Text("You will stop being gate staff for this organizer and go back to a normal account. Only they can add you again.")
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !leaving,
+                    onClick = {
+                        leaving = true
+                        leaveError = null
+                        coroutineScope.launch {
+                            AuthRepository.leaveOrganizer()
+                                .onSuccess { onLeftStaff() }
+                                .onFailure { leaveError = it.message ?: "Could not leave the staff role." }
+                            leaving = false
+                            confirmLeave = false
+                        }
+                    }
+                ) { Text(if (leaving) "Leaving…" else "Leave") }
+            },
+            dismissButton = {
+                TextButton(enabled = !leaving, onClick = { confirmLeave = false }) { Text("Cancel") }
+            }
+        )
     }
 }
 

@@ -1,6 +1,5 @@
 package com.example.seoroute.network
 
-import android.content.Context
 import com.example.seoroute.BuildConfig
 import com.example.seoroute.R
 import com.example.seoroute.model.BookedTicket
@@ -91,6 +90,10 @@ data class ApiQrPayloadDto(
 
 data class PublicEventPage(val events: List<SeoEvent>, val total: Int, val totalPages: Int)
 
+data class TicketPage(val tickets: List<BookedTicket>, val hasMore: Boolean)
+
+data class AdminUserPage(val users: List<ApiUserDto>, val hasMore: Boolean)
+
 data class ApiEventWeatherDto(
     val rainRisk: Boolean?,
     val rainProbability: Double?,
@@ -134,7 +137,7 @@ data class ApiAttendeeRowDto(
 )
 
 /**
- * Retrofit + OkHttp + DataStore Client for the deployed SeoRoute Backend (`BuildConfig.BASE_URL`).
+ * Retrofit + OkHttp client for the deployed SeoRoute Backend (`BuildConfig.BASE_URL`).
  */
 object SeoRouteApiClient {
     const val BASE_URL: String = BuildConfig.BASE_URL
@@ -175,21 +178,6 @@ object SeoRouteApiClient {
 
     val service: SeoRouteRetrofitService = retrofit.create(SeoRouteRetrofitService::class.java)
 
-    /**
-     * Initializes Jetpack DataStore and restores any saved JWT token into memory.
-     */
-    suspend fun initDataStore(context: Context) {
-        TokenDataStore.init(context)
-        val stored = TokenDataStore.getToken()
-        if (!stored.isNullOrBlank() && accessToken.isNullOrBlank()) {
-            accessToken = stored
-        }
-    }
-
-    suspend fun clearStoredSession(expectedToken: String?) {
-        TokenDataStore.clearToken(expectedToken)
-    }
-
     suspend fun registerDeviceToken(session: String, token: String): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val body = JSONObject().put("fcm_token", token).put("platform", "android")
@@ -224,7 +212,7 @@ object SeoRouteApiClient {
     }
 
     // -------------------------------------------------------------------------
-    // 1. Authentication (/auth/dev & /auth/sync) with DataStore token persistence
+    // 1. Authentication (/auth/dev & /auth/sync). The session lives in memory; Firebase restores it at app start.
     // -------------------------------------------------------------------------
 
     suspend fun devLogin(
@@ -245,15 +233,8 @@ object SeoRouteApiClient {
                 }
             }
             val raw = unwrapResponse(service.devLogin(body.toString().asJsonBody()), "/auth/dev")
-            val json = JSONObject(raw)
-            val session = parseSessionResponse(json)
+            val session = parseSessionResponse(JSONObject(raw))
             accessToken = session.accessToken
-            TokenDataStore.saveToken(
-                token = session.accessToken,
-                email = session.user.email,
-                name = session.user.name,
-                role = session.user.role
-            )
             session
         }
     }
@@ -264,16 +245,26 @@ object SeoRouteApiClient {
                 put("id_token", idToken)
             }
             val raw = unwrapResponse(service.firebaseSync(body.toString().asJsonBody()), "/auth/sync")
-            val json = JSONObject(raw)
-            val session = parseSessionResponse(json)
+            val session = parseSessionResponse(JSONObject(raw))
             accessToken = session.accessToken
-            TokenDataStore.saveToken(
-                token = session.accessToken,
-                email = session.user.email,
-                name = session.user.name,
-                role = session.user.role
-            )
             session
+        }
+    }
+
+    /** `GET /geo/search?q=` — venue/address search; the backend calls Kakao with its own key. */
+    suspend fun searchPlaces(query: String): Result<List<KakaoPlace>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val places = JSONArray(unwrapResponse(service.searchPlaces(query), "/geo/search"))
+            (0 until places.length()).map { i ->
+                val place = places.getJSONObject(i)
+                KakaoPlace(
+                    name = place.optString("name"),
+                    address = place.optString("address"),
+                    district = place.optString("district").takeIf { it.isNotBlank() && !place.isNull("district") },
+                    latitude = place.getDouble("latitude"),
+                    longitude = place.getDouble("longitude")
+                )
+            }
         }
     }
 
@@ -379,16 +370,32 @@ object SeoRouteApiClient {
         }
     }
 
-    suspend fun fetchMyTickets(): Result<List<BookedTicket>> = withContext(Dispatchers.IO) {
+    /** Latest bookings for the account cache (`SampleEvents.myTickets`). The My Tickets tabs page instead. */
+    suspend fun fetchMyTickets(): Result<List<BookedTicket>> =
+        fetchMyTicketsPage(scope = null, page = 1, perPage = 30).map { it.tickets }
+
+    /**
+     * One page of `GET /me/tickets`. [scope] is `upcoming`, `past` or `cancelled` (filtered and
+     * ordered by the server), or null for every ticket, newest booking first.
+     */
+    suspend fun fetchMyTicketsPage(
+        scope: String?,
+        page: Int,
+        perPage: Int = 20
+    ): Result<TicketPage> = withContext(Dispatchers.IO) {
         runCatching {
-            val raw = unwrapResponse(service.getMyTickets(page = 1, perPage = 30), "/me/tickets")
+            val raw = unwrapResponse(
+                service.getMyTickets(page = page, perPage = perPage, scope = scope),
+                "/me/tickets"
+            )
             val root = JSONObject(raw)
             val arr = root.optJSONArray("data") ?: JSONArray()
-            val tickets = mutableListOf<BookedTicket>()
-            for (i in 0 until arr.length()) {
-                tickets += parseTicketView(arr.getJSONObject(i), index = i)
+            val firstIndex = (page - 1) * perPage
+            val tickets = (0 until arr.length()).map { i ->
+                parseTicketView(arr.getJSONObject(i), index = firstIndex + i)
             }
-            tickets
+            val totalPages = root.optJSONObject("meta")?.optInt("total_pages", page) ?: page
+            TicketPage(tickets = tickets, hasMore = page < totalPages)
         }
     }
 
@@ -440,6 +447,17 @@ object SeoRouteApiClient {
         val digest = mac.doFinal(counter.toString().toByteArray(Charsets.US_ASCII))
         val hex = digest.joinToString("") { "%02x".format(it) }
         return "$ticketId:$hex"
+    }
+
+    /**
+     * Seconds to add to this phone's clock so its QR matches the server's time window. The gate only
+     * accepts the current window ±1, so a phone more than one window off follows the server's
+     * `counter` from the QR payload instead. 0 when the clock is close enough or the counter is unknown.
+     */
+    fun qrClockSkewSeconds(serverCounter: Long, periodSecs: Long, nowUnixSeconds: Long): Long {
+        if (serverCounter <= 0 || periodSecs <= 0) return 0L
+        val windowSkew = serverCounter - nowUnixSeconds / periodSecs
+        return if (kotlin.math.abs(windowSkew) > 1) windowSkew * periodSecs else 0L
     }
 
     // -------------------------------------------------------------------------
@@ -553,7 +571,8 @@ object SeoRouteApiClient {
                     put("price", 0)
                     put("capacity", JSONObject.NULL)
                 } else if (accessTypeApi == "paid") {
-                    put("price", 15000)
+                    require(item.price > 0) { "Enter a ticket price." }
+                    put("price", item.price)
                     put("capacity", item.capacityLimit.coerceAtLeast(1))
                 } else {
                     put("price", 0)
@@ -582,6 +601,10 @@ object SeoRouteApiClient {
                 put("status", if (item.status == OrganizerEventStatus.DRAFT) "postponed" else "published")
                 if (!item.admissionMode.equals("Free Open", ignoreCase = true)) {
                     put("capacity", item.capacityLimit.coerceAtLeast(1))
+                }
+                if (item.admissionMode.equals("Paid Ticket", ignoreCase = true)) {
+                    require(item.price > 0) { "Enter a ticket price." }
+                    put("price", item.price)
                 }
             }
             val raw = unwrapResponse(
@@ -830,15 +853,37 @@ object SeoRouteApiClient {
         }
     }
 
+    /**
+     * Admin-only user lookup, one page at a time. [query] matches part of an email or name
+     * (the server requires at least 2 characters); [role] and [organizerId] filter.
+     */
     suspend fun fetchAdminUsers(
+        query: String? = null,
         role: String? = null,
-        organizerId: String? = null
-    ): Result<List<ApiUserDto>> = withContext(Dispatchers.IO) {
+        organizerId: String? = null,
+        page: Int = 1,
+        perPage: Int = 20
+    ): Result<AdminUserPage> = withContext(Dispatchers.IO) {
         runCatching {
-            val raw = unwrapResponse(service.getAdminUsers(role, organizerId), "/admin/users")
-            val users = if (raw.trimStart().startsWith("[")) JSONArray(raw)
-            else JSONObject(raw).getJSONArray("data")
-            List(users.length()) { index -> parseUser(users.getJSONObject(index)) }
+            val raw = unwrapResponse(
+                service.getAdminUsers(role, organizerId, query?.trim()?.ifEmpty { null }, page, perPage),
+                "/admin/users"
+            )
+            val root = JSONObject(raw)
+            val users = root.getJSONArray("data")
+            val totalPages = root.optJSONObject("meta")?.optInt("total_pages", page) ?: page
+            AdminUserPage(
+                users = List(users.length()) { index -> parseUser(users.getJSONObject(index)) },
+                hasMore = page < totalPages
+            )
+        }
+    }
+
+    /** Gate staff leave the organizer that added them and become a normal attendee again. */
+    suspend fun leaveOrganizer(): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            unwrapResponse(service.leaveOrganizer("{}".asJsonBody()), "/me/leave-organizer")
+            Unit
         }
     }
 
@@ -1127,7 +1172,8 @@ object SeoRouteApiClient {
             organizerId = obj.optString("organizer_id").takeIf { it.isNotBlank() && it != "null" },
             district = if (obj.isNull("district")) null else obj.optString("district").trim().ifBlank { null },
             latitude = obj.optCoordinate("latitude"),
-            longitude = obj.optCoordinate("longitude")
+            longitude = obj.optCoordinate("longitude"),
+            price = obj.optInt("price", 0)
         )
     }
 
