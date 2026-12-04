@@ -488,16 +488,6 @@ fun OrganizerProfileStaffScreen(
                     GateStaffItemCard(
                         staff = staff,
                         canDelete = canRemove,
-                        onToggleReady = {
-                            val idx = staffMembers.indexOfFirst { it.id == staff.id }
-                            if (idx >= 0) {
-                                val nextReady = !staff.isReady
-                                staffMembers[idx] = staff.copy(
-                                    isReady = nextReady,
-                                    statusDetail = if (nextReady) "• Ready for scanning" else "• Standby mode"
-                                )
-                            }
-                        },
                         onDeleteStaff = {
                             staffRequestPending = true
                             staffActionFeedback = null
@@ -764,7 +754,6 @@ private fun AgencyContactRow(
 private fun GateStaffItemCard(
     staff: GateStaffMember,
     canDelete: Boolean = true,
-    onToggleReady: () -> Unit,
     onDeleteStaff: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -872,20 +861,6 @@ private fun GateStaffItemCard(
                             fontWeight = FontWeight.Bold
                         )
                     }
-                }
-
-                Box(
-                    modifier = Modifier
-                        .size(24.dp)
-                        .clip(CircleShape)
-                        .clickable { onToggleReady() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.ic_org_more_vert),
-                        contentDescription = "Staff options",
-                        modifier = Modifier.size(16.dp)
-                    )
                 }
             }
         }

@@ -1,5 +1,7 @@
 package com.example.seoroute.ui.screens
 
+import com.example.seoroute.ui.components.EventImage
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -251,8 +253,9 @@ private fun HeroTicketCard(
                     .height(92.dp)
                     .clip(RoundedCornerShape(10.dp))
             ) {
-                Image(
-                    painter = painterResource(id = ticket.event.imageRes),
+                EventImage(
+                    model = ticket.event.posterUrl,
+                    fallback = ticket.event.imageRes,
                     contentDescription = ticket.event.title,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
@@ -354,8 +357,9 @@ private fun CompactTicketCard(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Image(
-                    painter = painterResource(id = ticket.event.imageRes),
+                EventImage(
+                    model = ticket.event.posterUrl,
+                    fallback = ticket.event.imageRes,
                     contentDescription = ticket.event.title,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier

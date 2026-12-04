@@ -1,5 +1,7 @@
 package com.example.seoroute.ui.screens
 
+import com.example.seoroute.ui.components.EventImage
+
 import com.example.seoroute.network.translatedText
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
@@ -745,6 +747,7 @@ fun AdminConsoleScreen(
                         title = translatedText(event.title),
                         dateVenue = listOf(event.dateRangeText, translatedText(event.venueName)).joinToString(" · "),
                         thumbnailRes = event.thumbnailRes,
+                        posterUrl = event.posterUrl,
                         tags = listOf(
                             Triple(event.admissionMode, SeoPrimary, SeoPrimaryLight),
                             Triple(if (event.isOutdoor) "Outdoor" else "Indoor", AdminSlateText, AdminDividerColor)
@@ -764,6 +767,7 @@ private fun AdminConsoleEventCard(
     title: String,
     dateVenue: String,
     @DrawableRes thumbnailRes: Int,
+    posterUrl: String?,
     tags: List<Triple<String, Color, Color>>,
     capacityBadge: Triple<String, Color, Color>?,
     progressFraction: Float?,
@@ -786,8 +790,9 @@ private fun AdminConsoleEventCard(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Top
             ) {
-                Image(
-                    painter = painterResource(id = thumbnailRes),
+                EventImage(
+                    model = posterUrl,
+                    fallback = thumbnailRes,
                     contentDescription = title,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier

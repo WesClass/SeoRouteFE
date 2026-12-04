@@ -1,5 +1,11 @@
 package com.example.seoroute.ui.screens
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import com.example.seoroute.ui.components.EventImage
+
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import androidx.compose.foundation.BorderStroke
@@ -125,7 +131,7 @@ private fun SchedulePickerField(label: String, value: String, onClick: () -> Uni
         border = BorderStroke(1.dp, SlateBorder)
     ) {
         Text(
-            text = "$label: $value",
+            text = "$label: ${value.ifBlank { "Select" }}",
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
             color = SlateInputText,
             fontSize = 12.sp
@@ -139,7 +145,8 @@ private fun SchedulePickerField(label: String, value: String, onClick: () -> Uni
 fun CreateEditEventScreen(
     initialEvent: OrganizerEventItem = OrganizerRepository.createDefaultNewEvent(),
     onBackClick: () -> Unit,
-    onSaveAndPublish: (OrganizerEventItem) -> Unit,
+    // Second argument: a newly picked cover photo to upload after the event is saved, or null.
+    onSaveAndPublish: (OrganizerEventItem, Uri?) -> Unit,
     onCancelEvent: (String, String) -> Unit,
     modifier: Modifier = Modifier,
     saving: Boolean = false,
@@ -166,7 +173,9 @@ fun CreateEditEventScreen(
     var showAddressSearch by remember { mutableStateOf(false) }
     var isOutdoor by remember(initialEvent.id) { mutableStateOf(initialEvent.isOutdoor) }
     var admissionMode by remember(initialEvent.id) { mutableStateOf(initialEvent.admissionMode) }
-    var capacityText by remember(initialEvent.id) { mutableStateOf(initialEvent.capacityLimit.toString()) }
+    var capacityText by remember(initialEvent.id) {
+        mutableStateOf(initialEvent.capacityLimit.takeIf { it > 0 }?.toString().orEmpty())
+    }
     var priceText by remember(initialEvent.id) {
         mutableStateOf(initialEvent.price.takeIf { it > 0 }?.toString().orEmpty())
     }
@@ -175,7 +184,11 @@ fun CreateEditEventScreen(
     val isAlreadyCancelled = initialEvent.status == OrganizerEventStatus.CANCELLED
     val isCancelling = !isNewEvent && !isAlreadyCancelled && eventStatus == OrganizerEventStatus.CANCELLED
     val canSubmit = !saving && !isAlreadyCancelled && (!isCancelling || cancellationReason.isNotBlank())
-    var coverPreviewRes by remember(initialEvent.id) { mutableStateOf(initialEvent.coverPreviewRes) }
+    var pickedPoster by remember(initialEvent.id) { mutableStateOf<Uri?>(null) }
+    // System photo picker: no storage permission needed.
+    val pickPoster = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) pickedPoster = uri
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -276,7 +289,7 @@ fun CreateEditEventScreen(
                                 val shortDate = dateText.substringBefore(",").trim().ifEmpty { initialEvent.dateLabel }
                                 onSaveAndPublish(
                                     initialEvent.copy(
-                                        title = title.ifBlank { "Untitled Event" },
+                                        title = title.trim(),
                                         shortSubtitle = shortSubtitle,
                                         category = category,
                                         dateLabel = shortDate,
@@ -292,9 +305,9 @@ fun CreateEditEventScreen(
                                         admissionMode = admissionMode,
                                         capacityLimit = parsedCap,
                                         price = if (admissionMode == "Paid Ticket") priceText.toIntOrNull() ?: 0 else 0,
-                                        status = eventStatus,
-                                        coverPreviewRes = coverPreviewRes
-                                    )
+                                        status = eventStatus
+                                    ),
+                                    pickedPoster
                                 )
                             },
                         contentAlignment = Alignment.Center
@@ -336,16 +349,13 @@ fun CreateEditEventScreen(
                         .height(128.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .border(1.dp, Color(0xFFC7D2FE), RoundedCornerShape(12.dp))
-                        .clickable {
-                            coverPreviewRes = if (coverPreviewRes == R.drawable.org_cover_preview) {
-                                R.drawable.event_future_seoul
-                            } else {
-                                R.drawable.org_cover_preview
-                            }
+                        .clickable(enabled = !saving) {
+                            pickPoster.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                         }
                 ) {
-                    Image(
-                        painter = painterResource(id = coverPreviewRes),
+                    EventImage(
+                        model = pickedPoster ?: initialEvent.posterUrl,
+                        fallback = R.drawable.org_cover_preview,
                         contentDescription = "Event cover preview",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()

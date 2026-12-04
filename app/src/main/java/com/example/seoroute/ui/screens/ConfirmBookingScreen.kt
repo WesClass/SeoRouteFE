@@ -1,5 +1,7 @@
 package com.example.seoroute.ui.screens
 
+import com.example.seoroute.ui.components.EventImage
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -149,8 +151,9 @@ fun ConfirmBookingScreen(
                             modifier = Modifier.fillMaxSize(),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Image(
-                                painter = painterResource(id = event.imageRes),
+                            EventImage(
+                                model = event.posterUrl,
+                                fallback = event.imageRes,
                                 contentDescription = event.title,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier

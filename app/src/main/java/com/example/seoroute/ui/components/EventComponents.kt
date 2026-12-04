@@ -38,6 +38,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.annotation.DrawableRes
+import coil3.compose.AsyncImage
 import androidx.compose.ui.unit.sp
 import com.example.seoroute.R
 import com.example.seoroute.model.EventTagStyle
@@ -174,8 +176,9 @@ fun EventHorizontalCard(
                 .padding(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Image(
-                painter = painterResource(id = event.imageRes),
+            EventImage(
+                model = event.posterUrl,
+                fallback = event.imageRes,
                 contentDescription = event.title,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
@@ -505,4 +508,28 @@ fun OrganizerSummaryCard(
             )
         }
     }
+}
+
+/**
+ * Event cover: loads [model] (a poster URL or a picked Uri) and shows the bundled [fallback]
+ * drawable while it loads, when it fails, or when there is no poster.
+ */
+@Composable
+fun EventImage(
+    model: Any?,
+    @DrawableRes fallback: Int,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    contentScale: ContentScale = ContentScale.Crop
+) {
+    val placeholder = painterResource(id = fallback)
+    AsyncImage(
+        model = model,
+        contentDescription = contentDescription,
+        modifier = modifier,
+        placeholder = placeholder,
+        error = placeholder,
+        fallback = placeholder,
+        contentScale = contentScale
+    )
 }

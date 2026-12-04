@@ -556,6 +556,8 @@ object SeoRouteApiClient {
                 item.admissionMode.equals("Paid Ticket", ignoreCase = true) -> "paid"
                 else -> "free_booking"
             }
+            require(item.title.isNotBlank()) { "Enter an event title." }
+            require(accessTypeApi == "free_open" || item.capacityLimit > 0) { "Enter the event capacity." }
             val body = JSONObject().apply {
                 put("title", item.title)
                 put("description", item.shortSubtitle.ifBlank { "Created from SeoRoute Organizer Studio" })
@@ -615,6 +617,17 @@ object SeoRouteApiClient {
         }
     }
 
+    /** Uploads a JPEG cover (already shrunk by [compressPoster]); the backend sets the event's poster_url. */
+    suspend fun uploadEventPoster(eventId: String, jpeg: ByteArray): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            unwrapResponse(
+                service.uploadEventPoster(eventId, jpeg.toRequestBody("image/jpeg".toMediaType())),
+                "/organizer/events/$eventId/poster"
+            )
+            Unit
+        }
+    }
+
     /** latitude/longitude must be sent together (API rule); district is optional. */
     private fun JSONObject.putLocation(item: OrganizerEventItem) {
         item.district?.takeIf { it.isNotBlank() }?.let { put("district", it) }
@@ -626,10 +639,17 @@ object SeoRouteApiClient {
         }
     }
 
+    /** poster_url is absolute for Seoul imports and relative ("/api/v1/...") for uploaded covers. */
+    private fun JSONObject.optPosterUrl(): String? {
+        val raw = optString("poster_url").trim().takeIf { it.isNotBlank() && it != "null" } ?: return null
+        return if (raw.startsWith("/")) BASE_URL.substringBefore("/api/v1/") + raw else raw
+    }
+
     private fun JSONObject.optCoordinate(key: String): Double? =
         if (isNull(key)) null else optDouble(key).takeUnless { it.isNaN() }
 
     private fun JSONObject.putEventSchedule(item: OrganizerEventItem) {
+        require(item.startTime.isNotBlank() && item.endTime.isNotBlank()) { "Pick a start and end time." }
         val dates = item.dateRangeText.split(" - ", limit = 2)
         require(!item.isDateRange || dates.size == 2) { "Enter both dates for a date range." }
         val dateFormat = DateTimeFormatter.ofPattern("MMM d, uuuu", Locale.ENGLISH)
@@ -1059,6 +1079,7 @@ object SeoRouteApiClient {
             fullLocation = if (district.isNotBlank()) "$venueName, $district" else venueName,
             districtCaption = if (district.isBlank()) "Illustrative map" else "$district · Illustrative map",
             imageRes = imageRes,
+            posterUrl = obj.optPosterUrl(),
             listBadge = listBadge,
             savedListBadge = savedBadge,
             detailTags = detailTags,
@@ -1168,6 +1189,7 @@ object SeoRouteApiClient {
             capacityLimit = capacity,
             status = orgStatus,
             thumbnailRes = pickDrawableForEvent(title, categoryStr, isOutdoor),
+            posterUrl = obj.optPosterUrl(),
             category = categoryStr,
             organizerId = obj.optString("organizer_id").takeIf { it.isNotBlank() && it != "null" },
             district = if (obj.isNull("district")) null else obj.optString("district").trim().ifBlank { null },

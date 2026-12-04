@@ -1,5 +1,7 @@
 package com.example.seoroute.ui.screens
 
+import com.example.seoroute.ui.components.EventImage
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -46,7 +48,6 @@ import com.example.seoroute.ui.components.SeoSearchBar
 import com.example.seoroute.ui.theme.SeoBackground
 import com.example.seoroute.ui.theme.SeoBorder
 import com.example.seoroute.ui.theme.SeoPrimary
-import com.example.seoroute.ui.theme.SeoPrimaryBorder
 import com.example.seoroute.ui.theme.SeoPrimaryLight
 import com.example.seoroute.ui.theme.SeoSurface
 import com.example.seoroute.ui.theme.SeoTextPrimary
@@ -55,7 +56,6 @@ import com.example.seoroute.ui.theme.SeoTextSecondary
 // Discover Page
 @Composable
 fun DiscoverScreen(
-    selectedVibe: VibeCategory,
     selectedNavTab: NavTab,
     onVibeClick: (VibeCategory) -> Unit,
     onSearchClick: () -> Unit,
@@ -152,10 +152,8 @@ fun DiscoverScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 VibeCategory.entries.forEach { vibe ->
-                    val isSelected = vibe == selectedVibe
                     VibeCategoryCard(
                         vibe = vibe,
-                        isSelected = isSelected,
                         onClick = { onVibeClick(vibe) },
                         modifier = Modifier.weight(1f)
                     )
@@ -207,22 +205,16 @@ fun DiscoverScreen(
 @Composable
 private fun VibeCategoryCard(
     vibe: VibeCategory,
-    isSelected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val bgColor = if (isSelected) SeoPrimaryLight else SeoSurface
-    val borderColor = if (isSelected) SeoPrimaryBorder else SeoBorder
-    val textColor = if (isSelected) SeoPrimary else SeoTextSecondary
-    val iconTint = if (isSelected) SeoPrimary else SeoTextPrimary
-
     Surface(
         modifier = modifier
             .height(74.dp)
             .clickable { onClick() },
         shape = RoundedCornerShape(16.dp),
-        color = bgColor,
-        border = BorderStroke(1.dp, borderColor)
+        color = SeoSurface,
+        border = BorderStroke(1.dp, SeoBorder)
     ) {
         Column(
             modifier = Modifier.fillMaxSize(),
@@ -232,13 +224,13 @@ private fun VibeCategoryCard(
             Icon(
                 painter = painterResource(id = vibe.iconRes),
                 contentDescription = vibe.label,
-                tint = iconTint,
+                tint = SeoTextPrimary,
                 modifier = Modifier.size(22.dp)
             )
             Spacer(modifier = Modifier.height(9.dp))
             Text(
                 text = vibe.label,
-                color = textColor,
+                color = SeoTextSecondary,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
@@ -291,8 +283,9 @@ private fun FeaturedEventCard(
             .clip(RoundedCornerShape(18.dp))
             .clickable { onClick() }
     ) {
-        Image(
-            painter = painterResource(id = event.imageRes),
+        EventImage(
+            model = event.posterUrl,
+            fallback = event.imageRes,
             contentDescription = event.title,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize()
