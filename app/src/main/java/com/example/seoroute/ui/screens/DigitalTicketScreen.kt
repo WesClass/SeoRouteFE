@@ -1,5 +1,7 @@
 package com.example.seoroute.ui.screens
 
+import com.example.seoroute.ui.components.EventImage
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -181,8 +183,9 @@ fun DigitalTicketScreen(
                                 .height(111.dp)
                                 .clip(RoundedCornerShape(10.dp))
                         ) {
-                            Image(
-                                painter = painterResource(id = event.imageRes),
+                            EventImage(
+                                model = event.posterUrl,
+                                fallback = event.imageRes,
                                 contentDescription = event.title,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize()

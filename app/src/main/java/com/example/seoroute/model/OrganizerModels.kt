@@ -87,7 +87,7 @@ data class OrganizerEventItem(
     val capacityLimit: Int,
     val status: OrganizerEventStatus,
     @DrawableRes val thumbnailRes: Int,
-    @DrawableRes val coverPreviewRes: Int = R.drawable.org_cover_preview,
+    val posterUrl: String? = null,
     val category: String = VibeCategory.FESTIVAL.label,
     val organizerId: String? = null,
     // Set from the API or the address search; sent back on create/edit so the event has a map location.
@@ -558,18 +558,18 @@ object OrganizerRepository {
 
     fun createDefaultNewEvent(): OrganizerEventItem = OrganizerEventItem(
         id = "org_new_${allOrganizerEvents.size + 1}",
-        title = "Future Seoul Meetup",
-        shortSubtitle = "Technology, design and local creators.",
-        dateLabel = "Nov 17",
-        dateRangeText = "Nov 17, 2026 - Nov 20, 2026",
-        isDateRange = true,
-        startTime = "02:00 PM",
-        endTime = "06:30 PM",
-        venueName = "Mapo Startup Center",
-        isOutdoor = true,
+        title = "",
+        shortSubtitle = "",
+        dateLabel = "",
+        dateRangeText = "",
+        isDateRange = false,
+        startTime = "",
+        endTime = "",
+        venueName = "",
+        isOutdoor = false,
         admissionMode = "Free Booking",
-        bookedCount = 18,
-        capacityLimit = 25,
+        bookedCount = 0,
+        capacityLimit = 0,
         status = OrganizerEventStatus.PUBLISHED,
         thumbnailRes = R.drawable.event_future_seoul
     )

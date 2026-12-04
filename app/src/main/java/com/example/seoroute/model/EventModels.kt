@@ -54,6 +54,8 @@ data class SeoEvent(
     val fullLocation: String,
     val districtCaption: String,
     @DrawableRes val imageRes: Int,
+    // Real cover image (uploaded or from Seoul open data); imageRes is the fallback while it loads or if it fails.
+    val posterUrl: String? = null,
     val listBadge: EventTagStyle,
     val savedListBadge: EventTagStyle = listBadge,
     val detailTags: List<EventTagStyle>,

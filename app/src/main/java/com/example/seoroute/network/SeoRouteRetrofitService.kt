@@ -108,6 +108,9 @@ interface SeoRouteRetrofitService {
     @PATCH("organizer/events/{id}")
     suspend fun updateOrganizerEvent(@Path("id") eventId: String, @Body body: RequestBody): Response<String>
 
+    @PUT("organizer/events/{id}/poster")
+    suspend fun uploadEventPoster(@Path("id") eventId: String, @Body body: RequestBody): Response<String>
+
     @POST("organizer/events/{id}/cancel")
     suspend fun cancelOrganizerEvent(@Path("id") eventId: String, @Body body: RequestBody): Response<String>
 

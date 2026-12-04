@@ -1,5 +1,7 @@
 package com.example.seoroute.ui.screens
 
+import com.example.seoroute.ui.components.EventImage
+
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -107,6 +109,8 @@ fun EventDetailScreen(
     modifier: Modifier = Modifier
 ) {
     val isSaved = SampleEvents.savedEvents.any { it.id == event.id }
+    // Free-open events have no ticket: the CTA saves the event instead of booking.
+    val isFreeOpen = event.admissionType == "Free open"
     var saving by remember { mutableStateOf(false) }
     var saveError by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -146,6 +150,14 @@ fun EventDetailScreen(
                         modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp)
                     )
                 }
+                if (isFreeOpen) {
+                    Text(
+                        text = "Free entry · no booking or QR ticket needed",
+                        color = SeoTextSecondary,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp)
+                    )
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -158,12 +170,12 @@ fun EventDetailScreen(
                             .clip(RoundedCornerShape(14.dp))
                             .background(SeoPrimary)
                             .clickable {
-                                onActionClick()
+                                if (isFreeOpen) toggleSave() else onActionClick()
                             },
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = event.ctaButtonText,
+                            text = if (isFreeOpen && isSaved) "Interested ✓" else event.ctaButtonText,
                             color = SeoSurface,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
@@ -182,8 +194,9 @@ fun EventDetailScreen(
         ) {
             // Top Hero Image + overlapping rounded content card
             Box(modifier = Modifier.fillMaxWidth()) {
-                Image(
-                    painter = painterResource(id = event.imageRes),
+                EventImage(
+                    model = event.posterUrl,
+                    fallback = event.imageRes,
                     contentDescription = event.title,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
@@ -204,12 +217,14 @@ fun EventDetailScreen(
                         contentDescription = "Back",
                         onClick = onBackClick
                     )
-                    HeroActionIconButton(
-                        iconRes = if (isSaved) R.drawable.ic_detail_heart_filled else R.drawable.ic_detail_heart,
-                        contentDescription = "Save event",
-                        tint = if (isSaved) SeoPrimary else SeoTextPrimary,
-                        onClick = toggleSave
-                    )
+                    if (!isFreeOpen) {
+                        HeroActionIconButton(
+                            iconRes = if (isSaved) R.drawable.ic_detail_heart_filled else R.drawable.ic_detail_heart,
+                            contentDescription = "Save event",
+                            tint = if (isSaved) SeoPrimary else SeoTextPrimary,
+                            onClick = toggleSave
+                        )
+                    }
                 }
 
                 // Rounded white detail body starting at 311.dp (overlapping hero image by ~20.dp)

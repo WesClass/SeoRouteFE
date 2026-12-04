@@ -1,5 +1,7 @@
 package com.example.seoroute.ui.screens
 
+import com.example.seoroute.ui.components.EventImage
+
 import com.example.seoroute.network.translatedText
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
@@ -408,8 +410,9 @@ fun OrganizerEventRowCard(
                 .padding(horizontal = 11.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Image(
-                painter = painterResource(id = event.thumbnailRes),
+            EventImage(
+                model = event.posterUrl,
+                fallback = event.thumbnailRes,
                 contentDescription = event.title,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier

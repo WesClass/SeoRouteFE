@@ -41,6 +41,10 @@ import com.example.seoroute.model.VibeCategory
 import com.example.seoroute.network.EventTranslator
 import com.example.seoroute.network.PushNotifications
 import com.example.seoroute.network.SeoRouteApiClient
+import android.widget.Toast
+import com.example.seoroute.network.compressPoster
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import com.example.seoroute.ui.screens.AdminConsoleScreen
 import com.example.seoroute.ui.screens.AdminManageOrganizersScreen
@@ -168,7 +172,6 @@ fun SeoRouteApp(
             }
         )
     }
-    var selectedVibe by remember { mutableStateOf(VibeCategory.MUSIC) }
     val coroutineScope = rememberCoroutineScope()
     val appContext = LocalContext.current.applicationContext
     val isPreview = LocalInspectionMode.current
@@ -387,10 +390,8 @@ fun SeoRouteApp(
 
             is SeoRouteDestination.Discover -> {
                 DiscoverScreen(
-                    selectedVibe = selectedVibe,
                     selectedNavTab = selectedNavTab,
                     onVibeClick = { vibe ->
-                        selectedVibe = vibe
                         currentDestination = SeoRouteDestination.Explore(initialCategory = vibe)
                     },
                     onSearchClick = {
@@ -471,15 +472,11 @@ fun SeoRouteApp(
                         bookingError = null
                         coroutineScope.launch {
                             val evt = destination.event
-                            val result = if (evt.admissionType == "Free open") {
-                                SeoRouteApiClient.addInterest(evt.id).map { evt to null }
-                            } else {
-                                SeoRouteApiClient.bookEvent(
-                                    eventId = evt.id,
-                                    isPaid = !evt.isFree,
-                                    paymentMethod = paymentMethod
-                                ).map { it.event to it.id }
-                            }
+                            val result = SeoRouteApiClient.bookEvent(
+                                eventId = evt.id,
+                                isPaid = !evt.isFree,
+                                paymentMethod = paymentMethod
+                            ).map { it.event to it.id }
                             result.onSuccess { (bookedEvent, ticketId) ->
                                 SampleEvents.syncFromBackend()
                                 if (currentDestination == destination) {
@@ -638,6 +635,7 @@ fun SeoRouteApp(
                 var saving by remember(destination.event.id) { mutableStateOf(false) }
                 var saveError by remember(destination.event.id) { mutableStateOf<String?>(null) }
                 val fromAdmin = previousOrganizerDestination == SeoRouteDestination.AdminConsole
+                val context = LocalContext.current
                 CreateEditEventScreen(
                     initialEvent = destination.event,
                     saving = saving,
@@ -645,7 +643,7 @@ fun SeoRouteApp(
                     onBackClick = {
                         currentDestination = previousOrganizerDestination
                     },
-                    onSaveAndPublish = { savedEvent ->
+                    onSaveAndPublish = { savedEvent, posterUri ->
                         val isNew = savedEvent.id.startsWith("org_new_")
                         when {
                             fromAdmin && isNew -> saveError = "Creating events as an admin requires backend support."
@@ -657,17 +655,37 @@ fun SeoRouteApp(
                                 saving = true
                                 saveError = null
                                 coroutineScope.launch {
+                                    // Shrink the photo first, so an unreadable file fails before the event is created.
+                                    val poster = posterUri?.let { uri ->
+                                        withContext(Dispatchers.IO) { runCatching { compressPoster(context, uri) } }
+                                            .getOrElse {
+                                                saving = false
+                                                saveError = "Could not read the selected image."
+                                                return@launch
+                                            }
+                                    }
                                     val result = if (isNew) SeoRouteApiClient.createOrganizerEvent(savedEvent)
                                     else SeoRouteApiClient.updateOrganizerEvent(savedEvent)
-                                    saving = false
-                                    result.onSuccess {
+                                    result.onSuccess { saved ->
+                                        // The event is already saved; a failed cover upload must not lose it.
+                                        if (poster != null && SeoRouteApiClient.uploadEventPoster(saved.id, poster).isFailure) {
+                                            Toast.makeText(
+                                                context,
+                                                "Event saved, but the cover image could not be uploaded.",
+                                                Toast.LENGTH_LONG
+                                            ).show()
+                                        }
+                                        saving = false
                                         if (currentDestination == destination) {
                                             currentDestination = if (fromAdmin) SeoRouteDestination.AdminConsole
                                             else SeoRouteDestination.OrganizerViewEvents
                                         }
                                         if (!fromAdmin) OrganizerRepository.syncFromBackend()
                                         SampleEvents.syncFromBackend()
-                                    }.onFailure { saveError = it.message ?: "Could not save the event." }
+                                    }.onFailure {
+                                        saving = false
+                                        saveError = it.message ?: "Could not save the event."
+                                    }
                                 }
                             }
                             else -> Unit
@@ -1038,7 +1056,7 @@ fun PreviewCreateEditEvent() {
     SeoRouteTheme {
         CreateEditEventScreen(
             onBackClick = {},
-            onSaveAndPublish = {},
+            onSaveAndPublish = { _, _ -> },
             onCancelEvent = { _, _ -> }
         )
     }
