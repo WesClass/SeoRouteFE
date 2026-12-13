@@ -833,12 +833,6 @@ fun SeoRouteApp(
                     onAddAgencyClick = {
                         currentDestination = SeoRouteDestination.AdminManageOrganizers
                     },
-                    onCreateEventClick = {
-                        previousOrganizerDestination = SeoRouteDestination.AdminConsole
-                        currentDestination = SeoRouteDestination.OrganizerCreateEditEvent(
-                            OrganizerRepository.createDefaultNewEvent()
-                        )
-                    },
                     onSignOutClick = {
                         currentDestination = SeoRouteDestination.SignIn
                     },
@@ -850,12 +844,6 @@ fun SeoRouteApp(
                 AdminConsoleScreen(
                     selectedNavTab = AdminNavTab.EVENTS,
                     onNavTabSelected = handleAdminNavTabSelected,
-                    onCreateEventClick = {
-                        previousOrganizerDestination = SeoRouteDestination.AdminConsole
-                        currentDestination = SeoRouteDestination.OrganizerCreateEditEvent(
-                            OrganizerRepository.createDefaultNewEvent()
-                        )
-                    },
                     onEditEventClick = { event ->
                         previousOrganizerDestination = SeoRouteDestination.AdminConsole
                         currentDestination = SeoRouteDestination.OrganizerCreateEditEvent(event)
