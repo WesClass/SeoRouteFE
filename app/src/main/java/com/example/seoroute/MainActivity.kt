@@ -15,6 +15,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
@@ -62,6 +63,7 @@ import com.example.seoroute.ui.screens.DigitalTicketScreen
 import com.example.seoroute.ui.screens.DiscoverScreen
 import com.example.seoroute.ui.screens.ExploreEventsScreen
 import com.example.seoroute.ui.screens.ForgotPasswordScreen
+import com.example.seoroute.ui.screens.IntroAnimation
 import com.example.seoroute.ui.screens.ManagedEventDetailScreen
 import com.example.seoroute.ui.screens.MyTicketsScreen
 import com.example.seoroute.ui.screens.NotificationsScreen
@@ -144,14 +146,21 @@ class MainActivity : ComponentActivity() {
         // Saved session -> home screen; returning users -> Sign In; Welcome only on a fresh install.
         val startDestination = AuthRepository.restoreSavedSession()?.let(::destinationFor)
             ?: if (AuthRepository.hasAccountHistory) SeoRouteDestination.SignIn else SeoRouteDestination.Welcome
+        // Play the opening animation on a cold start only, not after rotation or process restore.
+        val playIntro = savedInstanceState == null
         setContent {
             SeoRouteTheme {
-                SeoRouteApp(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .statusBarsPadding(),
-                    initialDestination = startDestination
-                )
+                var showIntro by rememberSaveable { mutableStateOf(playIntro) }
+                Box(Modifier.fillMaxSize()) {
+                    // The app composes underneath, so its data starts loading while the intro plays.
+                    SeoRouteApp(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .statusBarsPadding(),
+                        initialDestination = startDestination
+                    )
+                    if (showIntro) IntroAnimation(onFinished = { showIntro = false })
+                }
             }
         }
     }
