@@ -104,6 +104,33 @@ object EventTranslator {
         return out.append(text, last, text.length).toString()
     }
 
+    private val toKoreanTranslator by lazy {
+        Translation.getClient(
+            TranslatorOptions.Builder()
+                .setSourceLanguage(TranslateLanguage.ENGLISH)
+                .setTargetLanguage(TranslateLanguage.KOREAN)
+                .build()
+        )
+    }
+
+    /**
+     * Korean version of an English search query ("festival" → "축제"). The backend matches the stored
+     * Korean text, so English words alone miss most Seoul events. Null when the query is already
+     * Korean, has no letters, or translation is unavailable (offline before the model is downloaded).
+     */
+    suspend fun searchQueryInKorean(query: String): String? {
+        if (query.any { it in '가'..'힣' } || query.none { it.isLetter() }) return null
+        return try {
+            toKoreanTranslator.downloadModelIfNeeded().await()
+            toKoreanTranslator.translate(query).await().trim()
+                .takeIf { it.isNotBlank() && !it.equals(query, ignoreCase = true) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     private val PREFIXED = Regex("""^([A-Za-z ]+: )(.+)$""", RegexOption.DOT_MATCHES_ALL)
     private val QUOTED = Regex(""""([^"]*[가-힣][^"]*)"""")
 }

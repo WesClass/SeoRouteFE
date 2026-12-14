@@ -109,8 +109,10 @@ fun ExploreEventsScreen(
         isLoading = true
         hasError = false
         if (query.isNotEmpty() && page == 1) delay(300)
-        SeoRouteApiClient.fetchPublicEvents(
-            query = query,
+        // Seoul events are stored in Korean, so an English query ("festival") is also searched in Korean ("축제").
+        val koreanQuery = if (query.isNotEmpty()) EventTranslator.searchQueryInKorean(query) else null
+        suspend fun fetch(q: String) = SeoRouteApiClient.fetchPublicEvents(
+            query = q,
             category = filters.category.takeUnless { it == "Any" },
             accessType = when (filters.admissionType) {
                 "Free open" -> "free_open"
@@ -128,13 +130,19 @@ fun ExploreEventsScreen(
             to = filters.daysAhead?.let {
                 LocalDate.now(ZoneId.of("Asia/Seoul")).plusDays(it - 1).toString()
             }
-        ).onSuccess { result ->
-            displayedEvents = if (page == 1) result.events else
-                (displayedEvents + result.events).distinctBy(SeoEvent::id)
-            total = result.total
-            totalPages = result.totalPages
-        }.onFailure {
+        )
+        val primary = fetch(query)
+        val extra = koreanQuery?.let { fetch(it).getOrNull() }
+        val result = primary.getOrNull()
+        if (result == null && extra == null) {
             hasError = true
+        } else {
+            val pageEvents = (result?.events.orEmpty() + extra?.events.orEmpty()).distinctBy(SeoEvent::id)
+            displayedEvents = if (page == 1) pageEvents else
+                (displayedEvents + pageEvents).distinctBy(SeoEvent::id)
+            totalPages = maxOf(result?.totalPages ?: 0, extra?.totalPages ?: 0)
+            // One page each: count the merged list so an event matching both queries is not counted twice.
+            total = if (totalPages <= 1) displayedEvents.size else (result?.total ?: 0) + (extra?.total ?: 0)
         }
         isLoading = false
     }
@@ -242,7 +250,7 @@ fun ExploreEventsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = total?.let { "$it events found" }.orEmpty(),
+                        text = total?.let { "$it event${if (it == 1) "" else "s"} found" }.orEmpty(),
                         color = SeoTextSecondary,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Normal

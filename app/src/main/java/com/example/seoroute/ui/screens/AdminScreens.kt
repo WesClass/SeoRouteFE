@@ -95,7 +95,6 @@ fun AdminOverviewScreen(
     selectedNavTab: AdminNavTab = AdminNavTab.OVERVIEW,
     onNavTabSelected: (AdminNavTab) -> Unit,
     onAddAgencyClick: () -> Unit = { onNavTabSelected(AdminNavTab.PEOPLE) },
-    onCreateEventClick: () -> Unit = { onNavTabSelected(AdminNavTab.EVENTS) },
     onSignOutClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -281,63 +280,6 @@ fun AdminOverviewScreen(
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = "Onboard organizer",
-                                color = AdminSlateText,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Normal,
-                                lineHeight = 16.sp
-                            )
-                        }
-                    }
-                }
-
-                // Card 2: "Create Event" (Figma node 2125:388)
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(128.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(
-                            Brush.linearGradient(
-                                colors = listOf(
-                                    Color(0xFFECFDF5),
-                                    Color(0xFFF0FDFA)
-                                )
-                            )
-                        )
-                        .border(1.dp, Color(0xFFD1FAE5), RoundedCornerShape(16.dp))
-                        .clickable { onCreateEventClick() }
-                        .padding(17.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Surface(
-                            modifier = Modifier.size(40.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            color = SeoSurface,
-                            shadowElevation = 1.dp
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Image(
-                                    painter = painterResource(id = R.drawable.ic_admin_calendar_green),
-                                    contentDescription = "Create Event",
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
-                        }
-
-                        Column {
-                            Text(
-                                text = "Create Event",
-                                color = Color(0xFF047857),
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold,
-                                lineHeight = 19.sp
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "Publish city event",
                                 color = AdminSlateText,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Normal,
@@ -604,7 +546,6 @@ private fun AdminActivityRowCard(
 fun AdminConsoleScreen(
     selectedNavTab: AdminNavTab = AdminNavTab.EVENTS,
     onNavTabSelected: (AdminNavTab) -> Unit,
-    onCreateEventClick: () -> Unit = {},
     onEditEventClick: (OrganizerEventItem) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -663,39 +604,6 @@ fun AdminConsoleScreen(
                         fontWeight = FontWeight.Normal,
                         lineHeight = 19.sp
                     )
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    // Primary "+ Create New Event" Button (Figma node 2125:7)
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                            .clickable { onCreateEventClick() },
-                        shape = RoundedCornerShape(16.dp),
-                        color = AdminPrimaryButton,
-                        shadowElevation = 4.dp
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxSize(),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "+",
-                                color = SeoSurface,
-                                fontSize = 20.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Create New Event",
-                                color = SeoSurface,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
 
                     Spacer(modifier = Modifier.height(16.dp))
 
