@@ -5,6 +5,7 @@
 
     <style name="Theme.SeoRoute" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowSplashScreenBackground">@color/seoroute_icon_background</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/seoroute_launcher_logo</item>
+        <!-- Blank system splash in the same colour; IntroAnimation draws the logo right after. -->
+        <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>
     </style>
 </resources>
