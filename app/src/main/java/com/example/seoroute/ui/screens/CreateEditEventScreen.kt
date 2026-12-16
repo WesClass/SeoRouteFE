@@ -687,7 +687,13 @@ fun CreateEditEventScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    val statusOptions = OrganizerEventStatus.entries.filter { !isNewEvent || it != OrganizerEventStatus.CANCELLED }
+                    // No "In Draft" option: the backend has no draft status (events publish directly),
+                    // and the Figma note on that pill asked for cancellation notes instead, which the
+                    // Cancelled option already collects. Events the server reports as postponed still
+                    // map to DRAFT and keep that status when saved; they just show no pill selected.
+                    val statusOptions = OrganizerEventStatus.entries.filter {
+                        it != OrganizerEventStatus.DRAFT && (!isNewEvent || it != OrganizerEventStatus.CANCELLED)
+                    }
                     statusOptions.forEach { statusOption ->
                         val isSelected = eventStatus == statusOption
                         val bg = if (isSelected) Color(0x80EEF2FF) else SlateBg
