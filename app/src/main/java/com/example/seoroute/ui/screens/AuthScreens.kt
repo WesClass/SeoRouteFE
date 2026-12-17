@@ -57,7 +57,6 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.seoroute.BuildConfig
 import com.example.seoroute.R
 import com.example.seoroute.model.AuthRepository
 import com.example.seoroute.model.SignedInUser
@@ -361,130 +360,6 @@ fun SignInScreen(
                     }
                 }
             )
-
-            if (BuildConfig.DEBUG) {
-                Spacer(modifier = Modifier.height(14.dp))
-                // QA shortcut: /auth/dev skips the password check. Debug builds only; the server must
-                // also have DEV_AUTH_ENABLED=true for it to work.
-                Text(
-                    text = if (isLoading) "Signing in..." else "Dev sign-in (QA only, skips password)",
-                    color = SeoTextSecondary,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier
-                        .align(Alignment.CenterHorizontally)
-                        .clickable(enabled = !isLoading) {
-                            isLoading = true
-                            errorMessage = null
-                            coroutineScope.launch {
-                                val result = AuthRepository.signInRemoteOrLocal(email, password.ifEmpty { "dev" })
-                                isLoading = false
-                                result
-                                    .onSuccess(routeByRole)
-                                    .onFailure { err -> errorMessage = err.message }
-                            }
-                        }
-                        .padding(8.dp)
-                )
-            }
-
-            Spacer(modifier = Modifier.height(18.dp))
-
-            if (BuildConfig.DEBUG) {
-                // Helpful demo helper chips for quick Attendee, Organizer, or Gate Ticketing testing
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(SeoPrimaryLight)
-                                .clickable {
-                                    email = AuthRepository.demoAccount.email
-                                    password = ""
-                                    errorMessage = null
-                                }
-                                .padding(horizontal = 12.dp, vertical = 6.dp)
-                        ) {
-                            Text(
-                                text = "Demo User (tap to fill email)",
-                                color = SeoPrimary,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(SeoGreenBg)
-                                .clickable {
-                                    email = AuthRepository.demoOrganizerAccount.email
-                                    password = ""
-                                    errorMessage = null
-                                }
-                                .padding(horizontal = 12.dp, vertical = 6.dp)
-                        ) {
-                            Text(
-                                text = "Demo Organizer (tap to fill email)",
-                                color = SeoGreenText,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(Color(0xFFEEF2FF))
-                                .clickable {
-                                    email = AuthRepository.demoTicketingAccount.email
-                                    password = ""
-                                    errorMessage = null
-                                }
-                                .padding(horizontal = 12.dp, vertical = 6.dp)
-                        ) {
-                            Text(
-                                text = "Demo Gate Staff (tap to fill email)",
-                                color = Color(0xFF4F46E5),
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(Color(0xFFFFFBEB))
-                                .clickable {
-                                    email = AuthRepository.demoAdminAccount.email
-                                    password = ""
-                                    errorMessage = null
-                                }
-                                .padding(horizontal = 12.dp, vertical = 6.dp)
-                        ) {
-                            Text(
-                                text = "Demo Admin (tap to fill email)",
-                                color = Color(0xFFB45309),
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
-
-            }
 
             Spacer(modifier = Modifier.height(32.dp))
         }
