@@ -15,6 +15,10 @@ backend after sign-in and decides which home screen opens.
 - Backend repository: [WesClass/backendWesclass](https://github.com/WesClass/backendWesclass)
 - API contract: [`docs/API.md`](https://github.com/WesClass/backendWesclass/blob/HEAD/docs/API.md) in the backend repository
 
+> **No backend setup needed.** The API, database, and Firebase are already running online, and the app is
+> configured to use them. Install the APK, connect to the internet, and sign in with a demo account.
+> Server status: <https://api.smbgarasibmw.my.id/ready>
+
 ---
 
 ## Demo accounts
@@ -135,6 +139,9 @@ Reassigning a demo account changes its role for everyone, so use a new account t
 
 ## Quickstart
 
+These steps are only for building the app from source. To try the app, install the APK from
+[Releases](https://github.com/WesClass/SeoRouteFE/releases).
+
 Requirements: Android Studio, Android SDK 37, and a device or emulator running Android 14 (API 34) or later.
 The Gradle daemon uses JDK 25.
 
@@ -161,8 +168,7 @@ The Gradle daemon uses JDK 25.
 
    The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 
-The app already points to the deployed backend, so no local server is needed. Check that it is up at
-<https://api.smbgarasibmw.my.id/ready>.
+The build uses the deployed backend, so there is no need to clone or run the backend repository.
 
 ---
 
